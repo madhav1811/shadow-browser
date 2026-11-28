@@ -10,6 +10,8 @@ focus from your mouse and keyboard.
 | --- | --- |
 | `Dockerfile` | Recipe for the container: Chromium plus the helper programs |
 | `start.sh` | Starts the fake screen, the live view, the control port and the browser |
+| `server.mjs` | Small helper that serves the control page and runs its buttons |
+| `public/index.html` | The control page |
 
 ## Build and start
 
@@ -21,6 +23,24 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
   --shm-size=1g -v shadow-profile:/data \
   --restart unless-stopped shadow-browser
 ```
+
+## Control page
+
+A page for watching and steering the hidden browser from your normal browser.
+
+```bash
+node server.mjs
+```
+
+Then open `http://localhost:6090`. It gives you:
+
+- the live view, with a "Take over" switch for sign-ins and codes
+- an address bar that sends the hidden browser to any link you type or paste
+- an "Open my sandbox" shortcut (the link is saved in `config.local.json`,
+  which stays on your Mac and is not part of this repository)
+- Start, Stop and Restart buttons, and a "Wipe saved logins" reset
+
+It needs Node.js 22 or newer and listens on this Mac only.
 
 ## Two doors, both open only to your own Mac
 
@@ -50,4 +70,4 @@ so they are never part of this repository.
 - [x] Step 1: hidden browser running in Docker
 - [ ] Step 2: connect Claude Code to it
 - [ ] Step 3: sandbox login
-- [ ] Control page
+- [x] Control page

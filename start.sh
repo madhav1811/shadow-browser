@@ -16,7 +16,10 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
-# 2. Window manager
+# 2. Window manager: no taskbar, and the browser fills the whole screen
+mkdir -p ~/.fluxbox
+echo 'session.screen0.toolbar.visible: false' > ~/.fluxbox/init
+printf '[app] (class=.*)\n  [Deco] {NONE}\n  [Maximized] {yes}\n[end]\n' > ~/.fluxbox/apps
 fluxbox >/dev/null 2>&1 &
 
 # 3. Live view for you (port 6080)
@@ -29,7 +32,8 @@ socat TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222 &
 # 5. The browser
 exec chromium \
   --no-sandbox --disable-dev-shm-usage --disable-gpu \
-  --no-first-run --no-default-browser-check \
+  --no-first-run --no-default-browser-check --test-type \
+  --hide-crash-restore-bubble \
   --remote-debugging-port=9222 \
   --user-data-dir=/data/profile \
   --window-size=1440,900 --start-maximized \

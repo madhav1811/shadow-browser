@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Browser</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%236d4aff'/%3E%3Cpath d='M5 16s4-7 11-7 11 7 11 7-4 7-11 7S5 16 5 16Z' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f4fa;
+    --bg-glow: #e9e4ff;
+    --surface: #ffffff;
+    --surface-2: #f3f2f8;
+    --border: #e3e1ec;
+    --border-strong: #cfccdd;
+    --text: #17152a;
+    --muted: #6a6780;
+    --accent: #6d4aff;
+    --accent-hover: #5b38ee;
+    --accent-soft: #efeaff;
+    --on-accent: #ffffff;
+    --ok: #12855a;
+    --ok-soft: #dcf5ea;
+    --warn: #a15c00;
+    --warn-soft: #fdefd3;
+    --bad: #c2313a;
+    --bad-soft: #fde6e7;
+    --screen: #0e0d17;
+    --shadow: 0 1px 2px rgba(23, 21, 42, .05), 0 12px 32px -12px rgba(23, 21, 42, .18);
+    --radius: 16px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0e18;
+      --bg-glow: #1d1838;
+      --surface: #191726;
+      --surface-2: #211f31;
+      --border: #2c2a40;
+      --border-strong: #3d3a56;
+      --text: #efedf9;
+      --muted: #9d9ab4;
+      --accent: #9b85ff;
+      --accent-hover: #b0a0ff;
+      --accent-soft: #2a2350;
+      --on-accent: #14102b;
+      --ok: #4fd6a0;
+      --ok-soft: #123a2c;
+      --warn: #f2b955;
+      --warn-soft: #3d2d0d;
+      --bad: #ff8088;
+      --bad-soft: #43191d;
+      --screen: #07060d;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 16px 40px -16px rgba(0, 0, 0, .7);
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 420px at 12% -10%, var(--bg-glow), transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .45; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .page {
+    max-width: 1560px;
+    margin: 0 auto;
+    padding: 20px 24px 28px;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo {
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(140deg, #8a6bff, #5a37f0);
+    display: grid; place-items: center;
+    box-shadow: 0 6px 16px -6px rgba(109, 74, 255, .7);
+    flex: none;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -.01em;
+    line-height: 1.2;
+  }
+  .brand p { margin: 0; color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px 7px 12px;
+    border-radius: 999px;
+    font-size: 13px; font-weight: 600;
+    background: var(--surface-2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill[data-tone="ok"]   { background: var(--ok-soft);   color: var(--ok);   border-color: transparent; }
+  .pill[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .pill[data-tone="bad"]  { background: var(--bad-soft);  color: var(--bad);  border-color: transparent; }
+  .pill[data-tone="ok"] .dot { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent); }
+  .pill[data-tone="warn"] .dot { animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* ---------- Layout ---------- */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .page { padding: 16px; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  /* ---------- Browser window ---------- */
+  .window { overflow: hidden; }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .icon-btn {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    display: grid; place-items: center;
+    color: var(--muted);
+    flex: none;
+  }
+  .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+  .address {
+    flex: 1; min-width: 0;
+    display: flex; align-items: center; gap: 8px;
+    height: 38px;
+    padding: 0 6px 0 12px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    color: var(--muted);
+  }
+  .address:focus-within { border-color: var(--accent); background: var(--surface); }
+  .address input {
+    flex: 1; min-width: 0;
+    border: 0; background: transparent; outline: none;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .address input::placeholder { color: var(--muted); }
+  .go {
+    height: 28px; padding: 0 12px;
+    border-radius: 8px; border: 0;
+    background: var(--accent); color: var(--on-accent);
+    font-size: 13px; font-weight: 600;
+    flex: none;
+  }
+  .go:hover:not(:disabled) { background: var(--accent-hover); }
+
+  .screen {
+    position: relative;
+    aspect-ratio: 1440 / 900;
+    background: var(--screen);
+  }
+  .screen iframe {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    border: 0; display: block;
+  }
+  .screen.control { box-shadow: inset 0 0 0 3px var(--warn); }
+  .cover {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    text-align: center;
+    padding: 24px;
+    color: #c9c6dd;
+    background:
+      radial-gradient(520px 260px at 50% 40%, rgba(124, 92, 255, .22), transparent 70%),
+      var(--screen);
+  }
+  .cover[hidden] { display: none; }
+  .cover .eye {
+    width: 64px; height: 64px; border-radius: 20px;
+    margin: 0 auto 16px;
+    display: grid; place-items: center;
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(255, 255, 255, .1);
+  }
+  .cover h2 { margin: 0 0 6px; font-size: 19px; font-weight: 620; color: #fff; }
+  .cover p { margin: 0 auto 18px; max-width: 420px; font-size: 14px; color: #a9a6c0; }
+  .cover .btn { margin: 0 auto; }
+
+  .statusbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .statusbar .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mode {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-weight: 600; white-space: nowrap;
+  }
+  .mode[data-control="true"] { color: var(--warn); }
+
+  /* ---------- Side panel ---------- */
+  aside { display: flex; flex-direction: column; gap: 14px; }
+  .panel { padding: 16px; }
+  .panel h3 {
+    margin: 0 0 12px;
+    font-size: 12px; font-weight: 650;
+    letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+
+  .switch-row { display: flex; align-items: center; gap: 12px; }
+  .switch-row .label { flex: 1; font-weight: 600; }
+  .switch {
+    width: 46px; height: 28px; flex: none;
+    border-radius: 999px; border: 0; padding: 3px;
+    background: var(--border-strong);
+    transition: background .15s;
+  }
+  .switch::after {
+    content: ""; display: block;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    transition: transform .15s;
+  }
+  .switch[aria-checked="true"] { background: var(--warn); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 38px; padding: 0 14px;
+    border-radius: 11px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    font-weight: 600; font-size: 14px;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+  .btn.danger:hover:not(:disabled) { background: var(--bad-soft); }
+  .btn.solid-danger { background: var(--bad); border-color: transparent; color: #fff; }
+  .btn.block { width: 100%; }
+  .btn.small { height: 32px; font-size: 13px; padding: 0 10px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  .link-edit { display: none; margin-top: 10px; gap: 8px; }
+  .link-edit.open { display: flex; }
+  .link-edit input {
+    flex: 1; min-width: 0; height: 32px; padding: 0 10px;
+    border-radius: 9px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); font-size: 13px;
+  }
+  .text-btn {
+    border: 0; background: none; padding: 0; margin-top: 10px;
+    color: var(--accent); font-size: 13px; font-weight: 600;
+  }
+  .text-btn:hover { text-decoration: underline; }
+
+  .foot { font-size: 12px; color: var(--muted); padding: 0 4px; }
+  .foot code {
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--surface-2); padding: 1px 5px; border-radius: 5px;
+  }
+
+  /* ---------- Dialog and toast ---------- */
+  dialog {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px;
+    width: min(420px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text);
+    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .5);
+  }
+  dialog::backdrop { background: rgba(10, 8, 24, .55); backdrop-filter: blur(3px); }
+  dialog h2 { margin: 0 0 8px; font-size: 18px; }
+  dialog p { margin: 0 0 18px; color: var(--muted); }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px;
+    transform: translate(-50%, 20px);
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: var(--text); color: var(--bg);
+    font-size: 14px; font-weight: 500;
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, .45);
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8" fill="#fff" stroke="none"/></svg>
+    </div>
+    <div class="brand">
+      <h1>Shadow Browser</h1>
+      <p>Claude's hidden browser, running out of sight</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill" id="pill" data-tone="" role="status"><span class="dot"></span><span id="pillText">Checking</span></div>
+  </header>
+
+  <div class="layout">
+
+    <main class="card window">
+      <form class="toolbar" id="addressForm" autocomplete="off">
+        <button type="button" class="icon-btn" id="back" aria-label="Back" title="Back">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="forward" aria-label="Forward" title="Forward">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="reload" aria-label="Reload" title="Reload">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+        </button>
+        <label class="address">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18"/></svg>
+          <input id="url" type="text" inputmode="url" spellcheck="false" placeholder="Type or paste a link, then press Enter" aria-label="Address">
+          <button class="go" id="go" type="submit">Go</button>
+        </label>
+      </form>
+
+      <div class="screen" id="screen">
+        <iframe id="view" title="Live view of the hidden browser" allow="clipboard-read; clipboard-write"></iframe>
+        <div class="cover" id="cover">
+          <div>
+            <div class="eye" aria-hidden="true">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#b9a8ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+            </div>
+            <h2 id="coverTitle">Checking the hidden browser</h2>
+            <p id="coverText">One moment.</p>
+            <button class="btn primary" id="coverStart" hidden>Start hidden browser</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="statusbar">
+        <span class="title" id="pageTitle"></span>
+        <span class="mode" id="mode" data-control="false">Watching only</span>
+      </div>
+    </main>
+
+    <aside>
+      <section class="card panel">
+        <h3>Control</h3>
+        <div class="switch-row">
+          <span class="label" id="takeLabel">Take over</span>
+          <button class="switch" id="take" role="switch" aria-checked="false" aria-labelledby="takeLabel"></button>
+        </div>
+        <p class="hint" id="takeHint">Off: you only watch, so a stray click can't disturb Claude.</p>
+      </section>
+
+      <section class="card panel">
+        <h3>Shortcuts</h3>
+        <button class="btn primary block" id="sandbox">Open my sandbox</button>
+        <button class="text-btn" id="editLink" type="button">Change sandbox link</button>
+        <form class="link-edit" id="linkForm" autocomplete="off">
+          <input id="linkInput" type="text" inputmode="url" spellcheck="false" placeholder="https://..." aria-label="Sandbox link">
+          <button class="btn small" type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card panel">
+        <h3>Power</h3>
+        <div class="row">
+          <button class="btn" id="start">Start</button>
+          <button class="btn" id="stop">Stop</button>
+          <button class="btn" id="restart">Restart</button>
+        </div>
+        <p class="hint">Stop it when you're not testing. Saved logins are kept.</p>
+      </section>
+
+      <section class="card panel">
+        <h3>Reset</h3>
+        <button class="btn danger block" id="wipe">Wipe saved logins</button>
+        <p class="hint">Signs the hidden browser out of everything and starts it fresh.</p>
+      </section>
+
+      <p class="foot">Runs only on this Mac. Nothing here is reachable from your network.</p>
+    </aside>
+  </div>
+</div>
+
+<dialog id="wipeDialog">
+  <h2>Wipe saved logins?</h2>
+  <p>The hidden browser will be signed out of every site, including your sandbox, and restarted empty. You'll need to sign in again. This can't be undone.</p>
+  <div class="actions">
+    <button class="btn" id="wipeCancel">Cancel</button>
+    <button class="btn solid-danger" id="wipeConfirm">Wipe and restart</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="alert"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    pill: $('pill'), pillText: $('pillText'),
+    url: $('url'), go: $('go'), back: $('back'), forward: $('forward'), reload: $('reload'),
+    screen: $('screen'), view: $('view'), cover: $('cover'),
+    coverTitle: $('coverTitle'), coverText: $('coverText'), coverStart: $('coverStart'),
+    pageTitle: $('pageTitle'), mode: $('mode'),
+    take: $('take'), takeHint: $('takeHint'),
+    sandbox: $('sandbox'), editLink: $('editLink'), linkForm: $('linkForm'), linkInput: $('linkInput'),
+    start: $('start'), stop: $('stop'), restart: $('restart'), wipe: $('wipe'),
+    wipeDialog: $('wipeDialog'), wipeCancel: $('wipeCancel'), wipeConfirm: $('wipeConfirm'),
+    toast: $('toast'),
+  };
+
+  let takeOver = false;
+  let busy = '';        // label shown while a power action runs
+  let last = null;      // last status from the helper
+  let viewLoaded = false;
+
+  // ---------- Talking to the helper ----------
+
+  async function post(action, body = {}) {
+    const res = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    return data;
+  }
+
+  let toastTimer;
+  function toast(message) {
+    els.toast.textContent = message;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 4500);
+  }
+
+  async function run(action, body, busyLabel) {
+    if (busyLabel) { busy = busyLabel; render(); }
+    try {
+      return await post(action, body);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (busyLabel) busy = '';
+      await refresh();
+    }
+  }
+
+  // ---------- Live view ----------
+
+  function viewUrl() {
+    const params = new URLSearchParams({
+      autoconnect: 'true',
+      resize: 'scale',
+      reconnect: 'true',
+      reconnect_delay: '1500',
+      view_only: String(!takeOver),
+    });
+    return `http://${location.hostname}:6080/vnc.html?${params}`;
+  }
+
+  function loadView() {
+    els.view.src = viewUrl();
+    viewLoaded = true;
+  }
+
+  function unloadView() {
+    if (!viewLoaded) return;
+    els.view.removeAttribute('src');
+    viewLoaded = false;
+  }
+
+  // ---------- Drawing the page ----------
+
+  const STATES = {
+    'ready':       { tone: 'ok',   pill: 'Running' },
+    'starting':    { tone: 'warn', pill: 'Starting', title: 'Starting the hidden browser', text: 'This takes a few seconds.' },
+    'stopped':     { tone: 'bad',  pill: 'Stopped',  title: 'The hidden browser is stopped', text: 'Start it to let Claude test websites without anything appearing on your screen.', start: true },
+    'missing':     { tone: 'bad',  pill: 'Not set up', title: 'The hidden browser is not set up yet', text: 'Start it to create it. Saved logins from before are kept.', start: true },
+    'docker-down': { tone: 'bad',  pill: 'Docker is off', title: 'Docker Desktop is not running', text: 'Open Docker Desktop, wait for the whale icon to settle, and this page will pick it up.' },
+    'offline':     { tone: 'bad',  pill: 'Helper offline', title: 'This page lost its helper', text: 'Run "node server.mjs" in the shadow-browser folder, then reload.' },
+  };
+
+  function currentKey() {
+    if (!last) return 'offline';
+    if (last.state === 'running') return last.ready ? 'ready' : 'starting';
+    return last.state;
+  }
+
+  function render() {
+    const key = currentKey();
+    const s = STATES[key];
+    const ready = key === 'ready' && !busy;
+
+    els.pill.dataset.tone = busy ? 'warn' : s.tone;
+    els.pillText.textContent = busy || s.pill;
+
+    // Live view or cover
+    if (ready) {
+      if (!viewLoaded) loadView();
+      els.cover.hidden = true;
+    } else {
+      unloadView();
+      els.cover.hidden = false;
+      els.coverTitle.textContent = busy ? busy : s.title;
+      els.coverText.textContent = busy ? 'This takes a few seconds.' : s.text;
+      els.coverStart.hidden = busy || !s.start;
+    }
+
+    // Address bar follows the hidden browser unless you are typing in it
+    if (document.activeElement !== els.url) {
+      els.url.value = ready && last.url && last.url !== 'about:blank' ? last.url : '';
+    }
+    els.pageTitle.textContent = ready ? (last.title || last.url || '') : '';
+
+    for (const el of [els.url, els.go, els.back, els.forward, els.reload, els.take, els.sandbox]) {
+      el.disabled = !ready;
+    }
+    els.sandbox.disabled = !ready || !last.sandboxUrl;
+    els.sandbox.title = last && !last.sandboxUrl ? 'Save your sandbox link first' : '';
+    els.editLink.textContent = last && last.sandboxUrl ? 'Change sandbox link' : 'Add your sandbox link';
+
+    const dockerOk = last && last.state !== 'docker-down';
+    els.start.disabled = !!busy || !dockerOk || last.state === 'running';
+    els.stop.disabled = !!busy || !dockerOk || last.state !== 'running';
+    els.restart.disabled = !!busy || !dockerOk;
+    els.wipe.disabled = !!busy || !dockerOk;
+
+    els.take.setAttribute('aria-checked', String(takeOver));
+    els.screen.classList.toggle('control', takeOver && ready);
+    els.mode.dataset.control = String(takeOver);
+    els.mode.textContent = takeOver ? 'You are in control' : 'Watching only';
+    els.takeHint.textContent = takeOver
+      ? 'On: your clicks and typing go to the hidden browser. Turn it off when you finish.'
+      : "Off: you only watch, so a stray click can't disturb Claude.";
+  }
+
+  async function refresh() {
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      last = await res.json();
+    } catch {
+      last = null;
+    }
+    render();
+  }
+
+  // ---------- Buttons ----------
+
+  $('addressForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const url = els.url.value.trim();
+    if (!url) return;
+    els.url.blur();
+    await run('navigate', { url });
+  });
+  els.url.addEventListener('focus', () => els.url.select());
+
+  els.back.addEventListener('click', () => run('back'));
+  els.forward.addEventListener('click', () => run('forward'));
+  els.reload.addEventListener('click', () => run('reload'));
+
+  els.take.addEventListener('click', () => {
+    takeOver = !takeOver;
+    if (viewLoaded) loadView();
+    render();
+  });
+
+  els.sandbox.addEventListener('click', () => run('sandbox'));
+  els.editLink.addEventListener('click', () => {
+    const open = els.linkForm.classList.toggle('open');
+    if (open) {
+      els.linkInput.value = (last && last.sandboxUrl) || '';
+      els.linkInput.focus();
+    }
+  });
+  els.linkForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saved = await run('config', { sandboxUrl: els.linkInput.value.trim() });
+    if (saved) {
+      els.linkForm.classList.remove('open');
+      toast(saved.sandboxUrl ? 'Sandbox link saved.' : 'Sandbox link removed.');
+    }
+  });
+
+  els.start.addEventListener('click', () => run('start', {}, 'Starting'));
+  els.coverStart.addEventListener('click', () => run('start', {}, 'Starting'));
+  els.stop.addEventListener('click', () => run('stop', {}, 'Stopping'));
+  els.restart.addEventListener('click', () => run('restart', {}, 'Restarting'));
+
+  els.wipe.addEventListener('click', () => els.wipeDialog.showModal());
+  els.wipeCancel.addEventListener('click', () => els.wipeDialog.close());
+  els.wipeConfirm.addEventListener('click', () => {
+    els.wipeDialog.close();
+    run('wipe', {}, 'Wiping');
+  });
+
+  refresh();
+  setInterval(() => { if (!busy) refresh(); }, 2000);
+</script>
+</body>
+</html>
