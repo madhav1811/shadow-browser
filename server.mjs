@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Shadow Browser control page.
 // A tiny helper that serves the page and runs the buttons (start, stop,
-// go to a link). It listens on this Mac only and needs nothing installed
-// beyond Node.js and Docker.
+// go to a link, switch tabs). It listens on this Mac only and needs nothing
+// installed beyond Node.js and Docker.
 
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -65,19 +65,14 @@ async function startContainer() {
   }
 }
 
-// ---------- Browser control ----------
+// ---------- Talking to the hidden browser ----------
 
-async function pageTarget() {
-  const r = await fetch(`${CDP}/json/list`, { signal: AbortSignal.timeout(1500) });
-  const list = await r.json();
-  return list.find((t) => t.type === 'page') || null;
+function browserFetch(pathname, options = {}) {
+  return fetch(`${CDP}${pathname}`, { signal: AbortSignal.timeout(3000), ...options });
 }
 
-// Send one or more commands to the tab that is showing.
-async function cdp(commands) {
-  const target = await pageTarget();
-  if (!target) throw new Error('The hidden browser has no open tab.');
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
+async function openSocket(url) {
+  const ws = new WebSocket(url);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
     ws.onerror = () => reject(new Error('Could not reach the hidden browser.'));
@@ -91,21 +86,114 @@ async function cdp(commands) {
       waiting.delete(msg.id);
     }
   };
-  const send = (method, params = {}) =>
+  const send = (method, params = {}, { sessionId, timeout = 8000 } = {}) =>
     new Promise((resolve, reject) => {
       const myId = ++id;
-      const timer = setTimeout(() => reject(new Error('The hidden browser did not answer.')), 8000);
+      const timer = setTimeout(() => {
+        waiting.delete(myId);
+        reject(new Error('The hidden browser did not answer.'));
+      }, timeout);
       waiting.set(myId, (msg) => {
         clearTimeout(timer);
         if (msg.error) reject(new Error(msg.error.message));
         else resolve(msg.result);
       });
-      ws.send(JSON.stringify({ id: myId, method, params }));
+      const message = { id: myId, method, params };
+      if (sessionId) message.sessionId = sessionId;
+      ws.send(JSON.stringify(message));
     });
+  return { send, close: () => ws.close() };
+}
+
+// ---------- Tabs ----------
+
+const TAB_ID = /^[A-Za-z0-9-]{8,64}$/;
+const tabOrder = []; // tab ids in the order they first appeared, so the row doesn't jump around
+
+async function rawTabs() {
+  const list = await (await browserFetch('/json/list', { signal: AbortSignal.timeout(1500) })).json();
+  return list.filter((t) => t.type === 'page' && !t.url.startsWith('devtools://'));
+}
+
+// Ask each tab whether it is the one on screen. This stays correct even when
+// Claude, or a click inside the live view, switches tabs behind our back.
+async function visibleTabIds(tabs) {
+  if (tabs.length <= 1) return new Set(tabs.map((t) => t.id));
+  const version = await (await browserFetch('/json/version')).json();
+  const sock = await openSocket(version.webSocketDebuggerUrl);
   try {
-    return await commands(send);
+    const quick = { timeout: 1500 };
+    const checks = await Promise.all(
+      tabs.map(async (t) => {
+        try {
+          const { sessionId } = await sock.send('Target.attachToTarget', { targetId: t.id, flatten: true }, quick);
+          const r = await sock.send(
+            'Runtime.evaluate',
+            { expression: 'document.visibilityState', returnByValue: true },
+            { sessionId, timeout: 1500 },
+          );
+          return r.result.value === 'visible' ? t.id : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return new Set(checks.filter(Boolean));
   } finally {
-    ws.close();
+    sock.close();
+  }
+}
+
+async function listTabs() {
+  const tabs = await rawTabs();
+  for (const t of tabs) if (!tabOrder.includes(t.id)) tabOrder.push(t.id);
+  for (let i = tabOrder.length - 1; i >= 0; i--) {
+    if (!tabs.some((t) => t.id === tabOrder[i])) tabOrder.splice(i, 1);
+  }
+  let visible = new Set();
+  try {
+    visible = await visibleTabIds(tabs);
+  } catch {
+    // Fall back to the browser's own ordering below.
+  }
+  const activeId = (tabs.find((t) => visible.has(t.id)) || tabs[0] || {}).id;
+  return tabs
+    .sort((a, b) => tabOrder.indexOf(a.id) - tabOrder.indexOf(b.id))
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      url: t.url,
+      active: t.id === activeId,
+      socket: t.webSocketDebuggerUrl,
+    }));
+}
+
+async function activeTab() {
+  return (await listTabs()).find((t) => t.active) || null;
+}
+
+function checkTabId(id) {
+  if (!TAB_ID.test(String(id || ''))) throw new Error('That tab no longer exists.');
+  return id;
+}
+
+async function newTab(url) {
+  const r = await browserFetch(`/json/new?${encodeURIComponent(url)}`, { method: 'PUT' });
+  if (!r.ok) throw new Error('Could not open a new tab.');
+  const tab = await r.json();
+  await browserFetch(`/json/activate/${tab.id}`);
+  return tab;
+}
+
+// Send one or more commands to the tab that is showing.
+async function cdp(commands) {
+  const tab = await activeTab();
+  if (!tab) throw new Error('The hidden browser has no open tab.');
+  const sock = await openSocket(tab.socket);
+  try {
+    return await commands(sock.send);
+  } finally {
+    sock.close();
   }
 }
 
@@ -126,12 +214,10 @@ function cleanUrl(input) {
   return url.href;
 }
 
-async function navigate(input) {
+async function navigate(input, { inNewTab = false } = {}) {
   const url = cleanUrl(input);
-  const target = await pageTarget();
-  if (!target) {
-    // Every tab was closed: open a fresh one.
-    await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' });
+  if (inNewTab || !(await activeTab())) {
+    await newTab(url);
     return url;
   }
   await cdp(async (send) => {
@@ -195,14 +281,16 @@ function findShortcut(shortcuts, id) {
 
 async function status() {
   const [state, shortcuts] = await Promise.all([containerState(), loadShortcuts()]);
-  const result = { state, ready: false, url: '', title: '', shortcuts };
+  const result = { state, ready: false, url: '', title: '', tabs: [], shortcuts };
   if (state !== 'running') return result;
   try {
-    const target = await pageTarget();
+    const tabs = await listTabs();
     result.ready = true;
-    if (target) {
-      result.url = target.url;
-      result.title = target.title;
+    result.tabs = tabs.map(({ id, title, url, active }) => ({ id, title, url, active }));
+    const active = tabs.find((t) => t.active);
+    if (active) {
+      result.url = active.url;
+      result.title = active.title;
     }
   } catch {
     // Container is up but the browser is still starting.
@@ -259,7 +347,7 @@ const actions = {
     await startContainer();
   },
   async navigate(body) {
-    return { url: await navigate(body.url) };
+    return { url: await navigate(body.url, { inNewTab: !!body.newTab }) };
   },
   async back() {
     await history(-1);
@@ -270,9 +358,25 @@ const actions = {
   async reload() {
     await cdp((send) => send('Page.reload'));
   },
+  async 'tab-new'(body) {
+    const tab = await newTab(body.url ? cleanUrl(body.url) : 'about:blank');
+    return { id: tab.id };
+  },
+  async 'tab-activate'(body) {
+    const r = await browserFetch(`/json/activate/${checkTabId(body.id)}`);
+    if (!r.ok) throw new Error('That tab no longer exists.');
+  },
+  async 'tab-close'(body) {
+    const id = checkTabId(body.id);
+    const tabs = await rawTabs();
+    if (!tabs.some((t) => t.id === id)) throw new Error('That tab no longer exists.');
+    // Closing the last tab would quit the browser, so leave a blank one behind.
+    if (tabs.length <= 1) await newTab('about:blank');
+    await browserFetch(`/json/close/${id}`);
+  },
   async 'shortcut-open'(body) {
     const shortcut = findShortcut(await loadShortcuts(), body.id);
-    return { url: await navigate(shortcut.url) };
+    return { url: await navigate(shortcut.url, { inNewTab: !!body.newTab }) };
   },
   async 'shortcut-add'(body) {
     const url = cleanUrl(body.url);
@@ -329,7 +433,9 @@ const server = http.createServer(async (req, res) => {
         json(res, 403, { error: 'Forbidden' });
         return;
       }
-      const action = actions[pathname.slice('/api/'.length)];
+      const action = Object.hasOwn(actions, pathname.slice('/api/'.length))
+        ? actions[pathname.slice('/api/'.length)]
+        : null;
       if (!action) {
         json(res, 404, { error: 'Unknown action' });
         return;

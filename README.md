@@ -35,7 +35,10 @@ node server.mjs
 Then open `http://localhost:6090`. It gives you:
 
 - the live view, with a "Take over" switch for sign-ins and codes
-- an address bar that sends the hidden browser to any link you type or paste
+- a tab row, so several pages can stay open at once: click to switch, close,
+  or open a new one
+- an address bar that sends the tab you are looking at to any link you type
+  or paste
 - a list of named shortcuts you can add, edit and delete, plus "Save current
   page" (they are saved in `config.local.json`, which stays on your Mac and
   is not part of this repository)

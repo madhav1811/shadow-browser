@@ -146,6 +146,48 @@
 
   /* ---------- Browser window ---------- */
   .window { overflow: hidden; }
+  .tabs {
+    display: flex; align-items: flex-end; gap: 4px;
+    padding: 8px 10px 0;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs[hidden] { display: none; }
+  .tab {
+    display: flex; align-items: center;
+    flex: 0 1 210px; min-width: 110px; height: 34px;
+    margin-bottom: -1px;
+    border: 1px solid transparent; border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    color: var(--muted);
+  }
+  .tab:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  .tab.active {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .tab .pick {
+    flex: 1; min-width: 0; height: 100%;
+    border: 0; background: none;
+    padding: 0 4px 0 12px;
+    text-align: left;
+    font-size: 13px; font-weight: 550;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    border-radius: 10px 0 0 0;
+  }
+  .tab .x, .tab-add {
+    flex: none; border: 0; background: none;
+    display: grid; place-items: center;
+    color: var(--muted);
+  }
+  .tab .x { width: 22px; height: 22px; border-radius: 6px; margin-right: 6px; }
+  .tab-add { width: 30px; height: 30px; border-radius: 9px; margin: 0 0 3px 2px; }
+  .tab .x:hover, .tab-add:hover { background: var(--border); color: var(--text); }
+
   .toolbar {
     display: flex; align-items: center; gap: 8px;
     padding: 10px 12px;
@@ -392,6 +434,7 @@
   <div class="layout">
 
     <main class="card window">
+      <div class="tabs" id="tabs" hidden></div>
       <form class="toolbar" id="addressForm" autocomplete="off">
         <button type="button" class="icon-btn" id="back" aria-label="Back" title="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -502,6 +545,7 @@
   const els = {
     pill: $('pill'), pillText: $('pillText'),
     url: $('url'), go: $('go'), back: $('back'), forward: $('forward'), reload: $('reload'),
+    tabs: $('tabs'),
     screen: $('screen'), view: $('view'), cover: $('cover'),
     coverTitle: $('coverTitle'), coverText: $('coverText'), coverStart: $('coverStart'),
     pageTitle: $('pageTitle'), mode: $('mode'),
@@ -627,6 +671,7 @@
     els.addShortcut.disabled = !last;
     els.saveCurrent.disabled = !ready || !/^https?:/.test(last.url);
     renderShortcuts(ready);
+    renderTabs(ready);
 
     const dockerOk = last && last.state !== 'docker-down';
     els.start.disabled = !!busy || !dockerOk || last.state === 'running';
@@ -674,9 +719,72 @@
     render();
   });
 
+  // ---------- Tabs ----------
+
+  const CLOSE_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const PLUS_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+  let tabsDrawn = '';
+
+  function tabTitle(tab) {
+    if (!tab.url || tab.url === 'about:blank') return 'New tab';
+    return tab.title || hostOf(tab.url);
+  }
+
+  function renderTabs(ready) {
+    const list = ready ? last.tabs || [] : [];
+    const key = JSON.stringify(list);
+    if (key === tabsDrawn) return;
+    tabsDrawn = key;
+    els.tabs.hidden = !list.length;
+    els.tabs.replaceChildren();
+    if (!list.length) return;
+
+    for (const tab of list) {
+      const title = tabTitle(tab);
+      const el = document.createElement('div');
+      el.className = 'tab' + (tab.active ? ' active' : '');
+      el.dataset.id = tab.id;
+
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'pick';
+      pick.textContent = title;
+      pick.title = tab.url;
+      pick.setAttribute('aria-pressed', String(tab.active));
+      pick.addEventListener('click', () => { if (!tab.active) run('tab-activate', { id: tab.id }); });
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'x';
+      close.title = 'Close tab';
+      close.setAttribute('aria-label', `Close ${title}`);
+      close.innerHTML = CLOSE_ICON;
+      close.addEventListener('click', () => run('tab-close', { id: tab.id }));
+
+      el.append(pick, close);
+      els.tabs.append(el);
+    }
+
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'tab-add';
+    add.title = 'New tab';
+    add.setAttribute('aria-label', 'New tab');
+    add.innerHTML = PLUS_ICON;
+    add.addEventListener('click', async () => {
+      if (await run('tab-new')) els.url.focus();
+    });
+    els.tabs.append(add);
+
+    const active = els.tabs.querySelector('.tab.active');
+    if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   // ---------- Shortcuts ----------
 
   const ICONS = {
+    newtab: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg>',
     del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   };
@@ -737,10 +845,15 @@
       host.className = 'host';
       host.textContent = hostOf(s.url);
       open.append(name, host);
-      open.addEventListener('click', () => run('shortcut-open', { id: s.id }));
+      // Cmd-click or Ctrl-click opens in a new tab, like a normal browser.
+      open.addEventListener('click', (e) => run('shortcut-open', { id: s.id, newTab: e.metaKey || e.ctrlKey }));
+
+      const inTab = miniButton('newtab',`Open ${s.name} in a new tab`, () => run('shortcut-open', { id: s.id, newTab: true }));
+      inTab.disabled = !ready;
 
       row.append(
         open,
+        inTab,
         miniButton('edit', `Edit ${s.name}`, () => openShortcutForm(s)),
         miniButton('del', `Delete ${s.name}`, () => {
           deletingId = s.id;
