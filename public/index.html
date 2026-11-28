@@ -365,7 +365,31 @@
   @media (hover: none) { .shortcut .mini { opacity: 1; } }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
-  .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
+  .btn.add-big {
+    height: 48px; margin-top: 12px;
+    border: 0; border-radius: 14px;
+    background: linear-gradient(135deg, #8f72ff 0%, #6d4aff 55%, #5733ea 100%);
+    color: #fff;
+    font-size: 15px; font-weight: 650; letter-spacing: .005em;
+    box-shadow: 0 10px 22px -10px rgba(109, 74, 255, .85), inset 0 1px 0 rgba(255, 255, 255, .28);
+    transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+  }
+  .btn.add-big .plus {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(255, 255, 255, .22);
+  }
+  .btn.add-big:hover:not(:disabled) {
+    background: linear-gradient(135deg, #8f72ff 0%, #6d4aff 55%, #5733ea 100%);
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+    box-shadow: 0 14px 26px -10px rgba(109, 74, 255, .95), inset 0 1px 0 rgba(255, 255, 255, .28);
+  }
+  .btn.add-big:active:not(:disabled) { transform: translateY(0); filter: brightness(.97); }
+  .shortcuts:has(.empty) + .btn.add-big { margin-top: 10px; }
+  @media (prefers-reduced-motion: reduce) { .btn.add-big { transition: none; } }
+
+  .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; justify-content: center; }
   .text-btn {
     border: 0; background: none; padding: 0;
     color: var(--accent); font-size: 13px; font-weight: 600;
@@ -483,15 +507,18 @@
       </section>
 
       <section class="card panel">
-        <h3>Shortcuts</h3>
+        <h3>Sandboxes</h3>
         <div class="shortcuts" id="shortcuts"></div>
+        <button class="btn block add-big" id="addShortcut" type="button">
+          <span class="plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          Add a sandbox
+        </button>
         <div class="links">
-          <button class="text-btn" id="addShortcut" type="button">Add shortcut</button>
           <button class="text-btn" id="saveCurrent" type="button">Save current page</button>
         </div>
         <form class="shortcut-form" id="shortcutForm" autocomplete="off">
-          <input id="shortcutName" type="text" maxlength="60" placeholder="Name, for example CodePipeline" aria-label="Shortcut name">
-          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="https://..." aria-label="Shortcut link">
+          <input id="shortcutName" type="text" maxlength="60" placeholder="Name, for example Sandbox_2" aria-label="Sandbox name">
+          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="Sandbox link, https://..." aria-label="Sandbox link">
           <div class="actions">
             <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
             <button class="btn small primary" type="submit" id="shortcutSave">Save</button>
@@ -530,7 +557,7 @@
 </dialog>
 
 <dialog id="deleteDialog">
-  <h2>Delete this shortcut?</h2>
+  <h2>Remove this sandbox?</h2>
   <p id="deleteText"></p>
   <div class="actions">
     <button class="btn" id="deleteCancel">Cancel</button>
@@ -824,7 +851,7 @@
     if (!list.length) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'No shortcuts yet. Add the pages you test most.';
+      empty.textContent = 'No sandboxes yet. Add the ones you test in.';
       els.shortcuts.append(empty);
       return;
     }
@@ -857,7 +884,7 @@
         miniButton('edit', `Edit ${s.name}`, () => openShortcutForm(s)),
         miniButton('del', `Delete ${s.name}`, () => {
           deletingId = s.id;
-          els.deleteText.textContent = `"${s.name}" will be removed from your shortcuts. The page itself is not affected.`;
+          els.deleteText.textContent = `"${s.name}" will be removed from this list. The sandbox itself is not affected.`;
           els.deleteDialog.showModal();
         }),
       );
@@ -897,7 +924,7 @@
       : await run('shortcut-add', body);
     if (saved) {
       closeShortcutForm();
-      toast('Shortcut saved.');
+      toast('Sandbox saved.');
     }
   });
 

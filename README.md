@@ -39,7 +39,7 @@ Then open `http://localhost:6090`. It gives you:
   or open a new one
 - an address bar that sends the tab you are looking at to any link you type
   or paste
-- a list of named shortcuts you can add, edit and delete, plus "Save current
+- a list of named sandbox links you can add, edit and remove, plus "Save current
   page" (they are saved in `config.local.json`, which stays on your Mac and
   is not part of this repository)
 - Start, Stop and Restart buttons, and a "Wipe saved logins" reset
