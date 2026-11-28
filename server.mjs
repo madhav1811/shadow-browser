@@ -6,6 +6,7 @@
 
 import http from 'node:http';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,11 +159,43 @@ async function readConfig() {
   }
 }
 
+const newId = () => randomUUID().slice(0, 8);
+
+async function loadShortcuts() {
+  const { shortcuts } = await readConfig();
+  return Array.isArray(shortcuts) ? shortcuts : [];
+}
+
+async function saveShortcuts(shortcuts) {
+  const config = await readConfig();
+  delete config.sandboxUrl;
+  await writeFile(CONFIG, JSON.stringify({ ...config, shortcuts }, null, 2) + '\n');
+}
+
+// Older versions saved one sandbox link. Turn it into the first shortcut.
+async function migrateConfig() {
+  const config = await readConfig();
+  if (Array.isArray(config.shortcuts) || !config.sandboxUrl) return;
+  await saveShortcuts([{ id: newId(), name: 'My sandbox', url: config.sandboxUrl }]);
+}
+
+function cleanName(name, url) {
+  const text = String(name || '').trim().slice(0, 60);
+  if (text) return text;
+  return new URL(url).hostname;
+}
+
+function findShortcut(shortcuts, id) {
+  const found = shortcuts.find((s) => s.id === id);
+  if (!found) throw new Error('That shortcut no longer exists.');
+  return found;
+}
+
 // ---------- Status ----------
 
 async function status() {
-  const [state, config] = await Promise.all([containerState(), readConfig()]);
-  const result = { state, ready: false, url: '', title: '', sandboxUrl: config.sandboxUrl || '' };
+  const [state, shortcuts] = await Promise.all([containerState(), loadShortcuts()]);
+  const result = { state, ready: false, url: '', title: '', shortcuts };
   if (state !== 'running') return result;
   try {
     const target = await pageTarget();
@@ -237,15 +270,29 @@ const actions = {
   async reload() {
     await cdp((send) => send('Page.reload'));
   },
-  async sandbox() {
-    const { sandboxUrl } = await readConfig();
-    if (!sandboxUrl) throw new Error('No sandbox link saved yet.');
-    return { url: await navigate(sandboxUrl) };
+  async 'shortcut-open'(body) {
+    const shortcut = findShortcut(await loadShortcuts(), body.id);
+    return { url: await navigate(shortcut.url) };
   },
-  async config(body) {
-    const sandboxUrl = body.sandboxUrl ? cleanUrl(body.sandboxUrl) : '';
-    await writeFile(CONFIG, JSON.stringify({ ...(await readConfig()), sandboxUrl }, null, 2) + '\n');
-    return { sandboxUrl };
+  async 'shortcut-add'(body) {
+    const url = cleanUrl(body.url);
+    const shortcuts = await loadShortcuts();
+    const shortcut = { id: newId(), name: cleanName(body.name, url), url };
+    await saveShortcuts([...shortcuts, shortcut]);
+    return { shortcut };
+  },
+  async 'shortcut-update'(body) {
+    const shortcuts = await loadShortcuts();
+    const shortcut = findShortcut(shortcuts, body.id);
+    shortcut.url = cleanUrl(body.url);
+    shortcut.name = cleanName(body.name, shortcut.url);
+    await saveShortcuts(shortcuts);
+    return { shortcut };
+  },
+  async 'shortcut-delete'(body) {
+    const shortcuts = await loadShortcuts();
+    findShortcut(shortcuts, body.id);
+    await saveShortcuts(shortcuts.filter((s) => s.id !== body.id));
   },
 };
 
@@ -297,6 +344,8 @@ const server = http.createServer(async (req, res) => {
     json(res, 500, { error: err.message || 'Something went wrong.' });
   }
 });
+
+await migrateConfig();
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Shadow Browser control page: http://localhost:${PORT}`);

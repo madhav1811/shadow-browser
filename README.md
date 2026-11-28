@@ -36,8 +36,9 @@ Then open `http://localhost:6090`. It gives you:
 
 - the live view, with a "Take over" switch for sign-ins and codes
 - an address bar that sends the hidden browser to any link you type or paste
-- an "Open my sandbox" shortcut (the link is saved in `config.local.json`,
-  which stays on your Mac and is not part of this repository)
+- a list of named shortcuts you can add, edit and delete, plus "Save current
+  page" (they are saved in `config.local.json`, which stays on your Mac and
+  is not part of this repository)
 - Start, Stop and Restart buttons, and a "Wipe saved logins" reset
 
 It needs Node.js 22 or newer and listens on this Mac only.
