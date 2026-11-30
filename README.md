@@ -12,6 +12,7 @@ focus from your mouse and keyboard.
 | `start.sh` | Starts the fake screen, the live view, the control port and the browser |
 | `server.mjs` | Small helper that serves the control page and runs its buttons |
 | `public/index.html` | The control page |
+| `website/` | A showcase site that explains the project, with an animated demo |
 
 ## Build and start
 
@@ -45,6 +46,19 @@ Then open `http://localhost:6090`. It gives you:
 - Start, Stop and Restart buttons, and a "Wipe saved logins" reset
 
 It needs Node.js 22 or newer and listens on this Mac only.
+
+## Showcase website
+
+A static site in `website/` that explains the project. To preview it:
+
+```bash
+cd website && python3 -m http.server 6100 --bind 127.0.0.1
+```
+
+Then open `http://localhost:6100`. The animation is made with Motion Canvas;
+its source is in `website/animation/`, and the built files in `website/demo/`
+are what the page loads. After changing the animation, rebuild it with
+`npm install && npm run build` inside `website/animation/`.
 
 ## Two doors, both open only to your own Mac
 
