@@ -50,6 +50,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
   body {
     margin: 0;
@@ -181,7 +182,104 @@
   footer { margin-top: 84px; padding: 28px 0 44px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14.5px; }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
+  /* Connect */
+  .choices { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-top: 32px; }
+  .choice h3 { font-size: 21px; margin-top: 14px; }
+  .choice > p, .pane > p { color: var(--muted); margin-top: 8px; font-size: 16px; }
+  .choice-main { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .choice-alt { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+  .choice-alt .tag { align-self: flex-start; }
+  .choice-alt .more { margin-top: auto; padding-top: 18px; color: var(--accent); font-weight: 600; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700;
+  }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: color-mix(in srgb, #f2b955 22%, transparent); color: #a86a00; }
+  @media (prefers-color-scheme: dark) { .tag.warn { color: #f2b955; } }
+  .tag .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pane[hidden] { display: none; }
+  .pane .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; align-items: center; }
+  .pane .btn { height: 46px; }
+  .btn.sm { height: 38px; padding: 0 14px; font-size: 14.5px; border-radius: 11px; }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; }
+  .pair-form { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .pair-form input {
+    width: 190px; height: 50px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); text-align: center;
+    font: 700 24px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .2em;
+  }
+  .pair-form input:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .err { color: #d1414b; font-size: 15px; margin-top: 10px; }
+  .err:empty { display: none; }
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+    display: inline-block; animation: spin .8s linear infinite; vertical-align: -3px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .console {
+    margin-top: 18px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 22px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .console[hidden] { display: none; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .ibtn {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none;
+  }
+  .ibtn svg { width: 18px; height: 18px; }
+  .ibtn:disabled { opacity: .45; cursor: default; }
+  .addr { flex: 1; display: flex; gap: 8px; min-width: 220px; }
+  .addr input {
+    flex: 1; min-width: 0; height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px;
+  }
+  .take { display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 600; padding-left: 4px; }
+  .switch {
+    width: 44px; height: 26px; border-radius: 999px; border: 0; padding: 3px; background: var(--border-strong); cursor: pointer;
+  }
+  .switch::after {
+    content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s;
+  }
+  .switch[aria-checked="true"] { background: #e39b16; }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .switch:disabled { opacity: .45; cursor: default; }
+  .tabs { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .tab {
+    display: flex; align-items: center; gap: 6px; max-width: 220px; height: 34px; padding: 0 6px 0 12px;
+    border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    font: inherit; font-size: 13.5px; cursor: pointer; flex: none;
+  }
+  .tab.on { background: var(--accent-soft); color: var(--text); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+  .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .x { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 15px; line-height: 1; }
+  .tab .x:hover { background: var(--border); }
+  .tab.add { padding: 0 12px; font-size: 18px; }
+  .screen { position: relative; aspect-ratio: 16 / 10; background: #0e0d17; }
+  .screen.control { box-shadow: inset 0 0 0 3px #e39b16; }
+  .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .cover {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px;
+    color: #efedf9; background: radial-gradient(600px 300px at 50% 40%, #1d1838, #0e0d17);
+  }
+  .cover[hidden] { display: none; }
+  .cover h3 { font-size: 22px; }
+  .cover p { color: #9d9ab4; margin-top: 8px; font-size: 16px; }
+  .cover .btn { margin-top: 18px; }
+  .foot-bar { display: flex; gap: 10px; align-items: center; padding: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .foot-bar .label { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+  .chip {
+    height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .chip:hover:not(:disabled) { border-color: var(--accent); }
+  .chip:disabled { opacity: .45; cursor: default; }
+  .foot-bar .spacer { flex: 1; }
+
   @media (max-width: 820px) {
+    .choices { grid-template-columns: 1fr; }
     .grid, .safe { grid-template-columns: 1fr; }
     .top nav { display: none; }
     section { padding-top: 60px; }
@@ -204,8 +302,9 @@
       Shadow Browser
     </a>
     <nav aria-label="Sections">
+      <a href="#connect">Connect</a>
       <a href="#how">How it works</a>
-      <a href="#install">Install</a>
+      <a href="#install">Run locally</a>
       <a href="#safety">Safety</a>
       <a href="#faq">Questions</a>
     </nav>
@@ -217,8 +316,8 @@
       <h1>Let Claude test in a browser <span>you never see</span></h1>
       <p class="lead">When Claude Code tests a web page, a browser window jumps onto your screen and takes over your keyboard. Shadow Browser runs that browser hidden inside Docker, so you can keep working.</p>
       <div class="cta">
-        <a class="btn primary" href="#install">Install it</a>
-        <a class="btn" href="#how">See how it works</a>
+        <a class="btn primary" href="#connect">Connect my Docker</a>
+        <a class="btn" href="#install">Run locally</a>
       </div>
 
       <div class="demo">
@@ -226,6 +325,92 @@
       </div>
       <p class="demo-note" id="demoNote" hidden>Click the animation to play it.</p>
     </div>
+
+    <section id="connect">
+      <div class="kicker">Connect</div>
+      <h2>Watch your hidden browser right here</h2>
+      <p class="sub">Connect this page to Docker on your own computer. The browser still runs on your machine; this page only shows it and sends your clicks.</p>
+
+      <div class="choices">
+        <div class="card choice choice-main">
+          <span class="tag"><span class="dot"></span>Connect my Docker</span>
+
+          <div class="pane" id="paneChecking">
+            <h3>Looking for Shadow Browser on this computer</h3>
+            <p><span class="spinner" aria-hidden="true"></span> Checking…</p>
+          </div>
+
+          <div class="pane" id="paneSetup" hidden>
+            <h3>One-time setup</h3>
+            <p>Websites are not allowed to start programs on your computer, so run this once in Terminal. It installs a small helper that starts with your Mac. After that, this page connects with a click.</p>
+            <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/madhav1811/shadow-browser.git
+cd shadow-browser
+node server.mjs install</pre></div>
+            <p>Needs Docker Desktop and Node.js 22 or newer. This page notices the helper by itself.</p>
+            <div class="row"><button class="btn sm" type="button" id="checkAgain">Check again</button></div>
+          </div>
+
+          <div class="pane" id="panePair" hidden>
+            <h3>Enter your pairing code</h3>
+            <p>Open your control page at <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a> and type the 6-digit code shown under "Connect the website". You only do this once.</p>
+            <form class="pair-form" id="pairForm">
+              <input id="pairInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Pairing code" required>
+              <button class="btn primary" type="submit" id="pairBtn">Connect</button>
+            </form>
+            <p class="err" id="pairErr" role="alert"></p>
+          </div>
+
+          <div class="pane" id="paneReady" hidden>
+            <h3>Connected to your computer</h3>
+            <p id="readyText">Checking the hidden browser…</p>
+            <div class="row">
+              <span class="tag" id="readyTag"><span class="dot"></span><span id="readyTagText">Checking</span></span>
+              <button class="btn primary sm" type="button" id="startBtn" hidden>Start hidden browser</button>
+              <button class="btn sm" type="button" id="stopBtn" hidden>Stop</button>
+              <button class="btn sm" type="button" id="disconnectBtn">Disconnect this page</button>
+            </div>
+            <p class="err" id="readyErr" role="alert"></p>
+          </div>
+        </div>
+
+        <a class="card choice choice-alt" href="#install">
+          <span class="tag">Run locally</span>
+          <h3>Prefer the Terminal?</h3>
+          <p>Build and start everything yourself, then use the control page at localhost:6090. Works in every browser, including Safari.</p>
+          <span class="more">See the steps →</span>
+        </a>
+      </div>
+
+      <div class="console" id="console" hidden>
+        <div class="bar">
+          <button class="ibtn" type="button" id="back" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button class="ibtn" type="button" id="forward" aria-label="Forward" title="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button class="ibtn" type="button" id="reload" aria-label="Reload" title="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+          <form class="addr" id="addrForm">
+            <input id="addr" placeholder="Type or paste a link" aria-label="Address" autocomplete="off" spellcheck="false">
+            <button class="btn primary sm" type="submit" id="go">Go</button>
+          </form>
+          <div class="take"><span id="takeLabel">Take over</span><button class="switch" id="take" role="switch" aria-checked="false" aria-labelledby="takeLabel"></button></div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div class="screen" id="screen">
+          <iframe id="view" title="Live view of the hidden browser" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+          <div class="cover" id="cover">
+            <div>
+              <h3 id="coverTitle">The hidden browser is stopped</h3>
+              <p id="coverText">Start it to watch it here.</p>
+              <button class="btn primary" type="button" id="coverStart" hidden>Start hidden browser</button>
+            </div>
+          </div>
+        </div>
+        <div class="foot-bar">
+          <span class="label">Sandboxes</span>
+          <span id="sandboxes"></span>
+          <span class="spacer"></span>
+          <a class="btn sm" href="http://localhost:6090" target="_blank" rel="noopener">Open full control page</a>
+        </div>
+      </div>
+    </section>
 
     <section id="how">
       <div class="kicker">How it works</div>
@@ -273,9 +458,9 @@
     </section>
 
     <section id="install">
-      <div class="kicker">Install</div>
+      <div class="kicker">Run locally</div>
       <h2>Three steps on your own computer</h2>
-      <p class="sub">Everything runs locally. You bring your own Docker and your own Claude Code.</p>
+      <p class="sub">Prefer to run it yourself? Everything runs locally. You bring your own Docker and your own Claude Code.</p>
       <ul class="needs">
         <li><b>Docker Desktop</b>, running</li>
         <li><b>Node.js</b> 22 or newer</li>
@@ -288,7 +473,7 @@
           <div class="num">1</div>
           <div>
             <h3>Get the project</h3>
-            <p>The repository is private for now, so you need to be given access first.</p>
+            <p>The project is free and open on GitHub.</p>
             <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/madhav1811/shadow-browser.git
 cd shadow-browser</pre></div>
           </div>
@@ -297,7 +482,7 @@ cd shadow-browser</pre></div>
           <div class="num">2</div>
           <div>
             <h3>Build and start the hidden browser</h3>
-            <p>The first build downloads Chromium and takes a few minutes. After that it starts by itself with Docker.</p>
+            <p>The first build downloads Chromium and takes a few minutes. After that it starts by itself with Docker. Or skip the build: the control page's Start button downloads a ready-made image.</p>
             <div class="code"><button class="copy" type="button">Copy</button><pre>docker build -t shadow-browser .
 
 docker run -d --name shadow-browser --hostname shadow-browser --init \
@@ -320,7 +505,7 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
     <section id="safety">
       <div class="kicker">Safety</div>
       <h2>Nothing of yours passes through this website</h2>
-      <p class="sub">This page only explains the project. The browser, your logins and Claude all stay on your machine.</p>
+      <p class="sub">This page only shows your browser. The browser, your logins and Claude all stay on your machine, and what you see here travels straight from your computer to this tab.</p>
       <div class="safe">
         <div class="card">
           <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
@@ -336,7 +521,7 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
         </div>
         <div class="card">
           <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.2 7.6 8 9 4.8-1.4 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <div><h3>The control page refuses outsiders</h3><p>Its helper only accepts commands from the page on your own machine, so another website cannot steer your browser.</p></div>
+          <div><h3>Only you can connect</h3><p>The helper accepts this website only after you type a one-time code from your own control page. Every other website is refused.</p></div>
         </div>
       </div>
     </section>
@@ -348,6 +533,14 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
         <details>
           <summary>Does it cost anything?</summary>
           <p>No. Docker Desktop, Chromium and the tools inside the container are free to use, and the project adds no paid service. It only uses your computer's own memory and processor.</p>
+        </details>
+        <details>
+          <summary>Why do I have to run a command once?</summary>
+          <p>Browsers do not let websites start programs on your computer, for your safety. The one-time command installs a small helper that does it for you. After that, connecting from this page is a single click.</p>
+        </details>
+        <details>
+          <summary>Which browsers can connect?</summary>
+          <p>Chrome, Edge and other Chromium browsers. Safari does not let websites talk to programs on your own computer, so on Safari use "Run locally" and the control page instead.</p>
         </details>
         <details>
           <summary>Is the hidden browser a real browser?</summary>
@@ -400,6 +593,275 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
       setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('done'); }, 1800);
     });
   }
+
+  // ---------- Connect my Docker ----------
+  // This page talks straight to the helper on the visitor's own computer.
+  // Nothing goes through the website's server.
+  (() => {
+    const HELPER = 'http://localhost:6090';
+    const VIEW = 'http://localhost:6080/vnc.html';
+    const KEY = 'shadowBrowserToken';
+    const $ = (id) => document.getElementById(id);
+
+    let token = localStorage.getItem(KEY) || '';
+    let st = null;          // last status from the helper
+    let busy = '';          // label while an action runs
+    let takeOver = false;
+    let viewSrc = '';
+    let timer = null;
+
+    const panes = ['paneChecking', 'paneSetup', 'panePair', 'paneReady'];
+    function show(id) {
+      for (const p of panes) $(p).hidden = p !== id;
+      $('console').hidden = id !== 'paneReady';
+    }
+
+    async function call(path, body) {
+      const headers = {};
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const init = { headers, cache: 'no-store' };
+      if (body !== undefined) {
+        init.method = 'POST';
+        headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(body);
+      }
+      const res = await fetch(HELPER + path, init);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || 'Something went wrong.');
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function forget() {
+      token = '';
+      localStorage.removeItem(KEY);
+    }
+
+    function schedule(fn, ms) {
+      clearTimeout(timer);
+      timer = setTimeout(fn, ms);
+    }
+
+    // Find the helper, then decide what to show.
+    async function detect() {
+      let hello;
+      try {
+        hello = await call('/api/hello');
+      } catch {
+        show('paneSetup');
+        schedule(detect, 3000); // notices the helper as soon as it is installed
+        return;
+      }
+      if (!hello.paired) {
+        forget();
+        show('panePair');
+        return;
+      }
+      show('paneReady');
+      poll();
+    }
+
+    async function poll() {
+      try {
+        st = await call('/api/status');
+      } catch (err) {
+        st = null;
+        if (err.status === 401) { forget(); show('panePair'); return; }
+        show('paneSetup');
+        schedule(detect, 3000);
+        return;
+      }
+      render();
+      schedule(poll, 2000);
+    }
+
+    // ---------- Drawing ----------
+
+    function stateKey() {
+      if (!st) return 'offline';
+      if (st.state === 'running') return st.ready ? 'ready' : 'starting';
+      return st.state;
+    }
+
+    const STATES = {
+      ready:         { tone: 'ok',   tag: 'Running',      text: 'The hidden browser is running. Watch it below.' },
+      starting:      { tone: 'warn', tag: 'Starting',     text: 'The hidden browser is starting.', cover: 'Starting the hidden browser' },
+      stopped:       { tone: 'warn', tag: 'Stopped',      text: 'The hidden browser is stopped. Start it with one click.', cover: 'The hidden browser is stopped', start: true },
+      missing:       { tone: 'warn', tag: 'Not set up',   text: 'The hidden browser is not created yet. Starting it downloads it the first time.', cover: 'The hidden browser is not set up yet', start: true },
+      'docker-down': { tone: 'warn', tag: 'Docker is off', text: 'Docker Desktop is closed. Starting opens it for you.', cover: 'Docker Desktop is closed', start: true },
+      offline:       { tone: 'warn', tag: 'Offline',      text: 'Lost the helper on this computer.', cover: 'Lost the helper' },
+    };
+
+    function viewUrl() {
+      const q = new URLSearchParams({ autoconnect: 'true', resize: 'scale', reconnect: 'true', reconnect_delay: '1500', view_only: String(!takeOver) });
+      return VIEW + '?' + q;
+    }
+
+    function setView(on) {
+      const want = on ? viewUrl() : '';
+      if (want === viewSrc) return;
+      viewSrc = want;
+      if (want) $('view').src = want; else $('view').removeAttribute('src');
+    }
+
+    function render() {
+      const key = stateKey();
+      const s = STATES[key];
+      const ready = key === 'ready' && !busy;
+      const label = busy && st && st.progress ? st.progress : busy;
+
+      $('readyTag').className = 'tag ' + (busy ? 'warn' : s.tone);
+      $('readyTagText').textContent = label || s.tag;
+      $('readyText').textContent = busy ? label + '…' : s.text;
+      $('startBtn').hidden = !!busy || !s.start;
+      $('stopBtn').hidden = !!busy || key !== 'ready';
+
+      setView(ready);
+      $('cover').hidden = ready;
+      if (!ready) {
+        $('coverTitle').textContent = label || s.cover || s.tag;
+        $('coverText').textContent = busy ? 'The first time can take a few minutes.' : s.start ? 'One click starts it.' : 'This takes a few seconds.';
+        $('coverStart').hidden = !!busy || !s.start;
+      }
+
+      for (const id of ['back', 'forward', 'reload', 'addr', 'go', 'take']) $(id).disabled = !ready;
+      if (document.activeElement !== $('addr')) $('addr').value = ready && st.url && st.url !== 'about:blank' ? st.url : '';
+      $('take').setAttribute('aria-checked', String(takeOver));
+      $('screen').classList.toggle('control', takeOver && ready);
+
+      renderTabs(ready);
+      renderSandboxes(ready);
+    }
+
+    function renderTabs(ready) {
+      const box = $('tabs');
+      box.replaceChildren();
+      if (!ready) return;
+      for (const t of st.tabs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tab' + (t.active ? ' on' : '');
+        b.title = t.url;
+        const name = document.createElement('span');
+        name.textContent = t.title && t.title !== 'about:blank' ? t.title : (t.url === 'about:blank' ? 'New tab' : t.url);
+        const x = document.createElement('span');
+        x.className = 'x';
+        x.textContent = '×';
+        x.setAttribute('aria-label', 'Close tab');
+        x.addEventListener('click', (e) => { e.stopPropagation(); act('tab-close', { id: t.id }); });
+        b.append(name, x);
+        b.addEventListener('click', () => act('tab-activate', { id: t.id }));
+        box.append(b);
+      }
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'tab add';
+      add.textContent = '+';
+      add.setAttribute('aria-label', 'New tab');
+      add.addEventListener('click', () => act('tab-new', {}));
+      box.append(add);
+    }
+
+    function renderSandboxes(ready) {
+      const box = $('sandboxes');
+      box.replaceChildren();
+      const list = (st && st.shortcuts) || [];
+      if (!list.length) {
+        box.textContent = 'None saved yet. Add them on the control page.';
+        box.style.color = 'var(--muted)';
+        box.style.fontSize = '14px';
+        return;
+      }
+      box.removeAttribute('style');
+      box.style.display = 'inline-flex';
+      box.style.gap = '8px';
+      box.style.flexWrap = 'wrap';
+      for (const sc of list) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = sc.name;
+        b.title = sc.url;
+        b.disabled = !ready;
+        b.addEventListener('click', () => act('shortcut-open', { id: sc.id }));
+        box.append(b);
+      }
+    }
+
+    // ---------- Actions ----------
+
+    async function act(action, body = {}, busyLabel = '') {
+      $('readyErr').textContent = '';
+      if (busyLabel) { busy = busyLabel; render(); }
+      try {
+        await call('/api/' + action, body);
+      } catch (err) {
+        if (err.status === 401) { forget(); show('panePair'); return; }
+        $('readyErr').textContent = err.message;
+      } finally {
+        if (busyLabel) busy = '';
+      }
+      clearTimeout(timer);
+      poll();
+    }
+
+    const start = () => act('start', {}, 'Starting the hidden browser');
+    $('startBtn').addEventListener('click', start);
+    $('coverStart').addEventListener('click', start);
+    $('stopBtn').addEventListener('click', () => act('stop', {}, 'Stopping'));
+    $('back').addEventListener('click', () => act('back'));
+    $('forward').addEventListener('click', () => act('forward'));
+    $('reload').addEventListener('click', () => act('reload'));
+    $('addrForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = $('addr').value.trim();
+      if (url) { $('addr').blur(); act('navigate', { url }); }
+    });
+    $('take').addEventListener('click', () => {
+      takeOver = !takeOver;
+      viewSrc = '';  // reload the view in the new mode
+      render();
+    });
+
+    $('checkAgain').addEventListener('click', () => { show('paneChecking'); detect(); });
+
+    $('pairForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('pairErr').textContent = '';
+      $('pairBtn').disabled = true;
+      try {
+        const r = await call('/api/pair', { code: $('pairInput').value.trim() });
+        token = r.token;
+        localStorage.setItem(KEY, token);
+        $('pairInput').value = '';
+        show('paneReady');
+        poll();
+      } catch (err) {
+        $('pairErr').textContent = err.message === 'Failed to fetch' ? 'Lost the helper on this computer. Is it still running?' : err.message;
+      } finally {
+        $('pairBtn').disabled = false;
+      }
+    });
+
+    $('disconnectBtn').addEventListener('click', async () => {
+      try { await call('/api/unpair', {}); } catch {}
+      forget();
+      clearTimeout(timer);
+      setView(false);
+      show('panePair');
+    });
+
+    // Pause checking while the tab is hidden; pick up again when it returns.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearTimeout(timer);
+      else detect();
+    });
+
+    detect();
+  })();
 </script>
 </body>
 </html>

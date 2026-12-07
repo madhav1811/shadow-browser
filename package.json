@@ -1,0 +1,24 @@
+{
+  "name": "shadow-browser",
+  "version": "0.2.0",
+  "description": "A browser Claude Code can control without it ever appearing on your screen.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "shadow-browser": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "install-service": "node server.mjs install",
+    "uninstall-service": "node server.mjs uninstall"
+  },
+  "files": [
+    "server.mjs",
+    "public/",
+    "Dockerfile",
+    "start.sh"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}
