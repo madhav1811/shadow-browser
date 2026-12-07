@@ -4,10 +4,16 @@
 // go to a link, switch tabs). It listens on this Mac only and needs nothing
 // installed beyond Node.js and Docker.
 
+//
+//   node server.mjs             run the helper in this Terminal
+//   node server.mjs install     run it in the background, starting at login (macOS)
+//   node server.mjs uninstall   stop the background helper and remove it
+
 import http from 'node:http';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,21 +25,36 @@ const CDP = 'http://127.0.0.1:9223';
 const CONFIG = path.join(DIR, 'config.local.json');
 const PAGE = path.join(DIR, 'public', 'index.html');
 
-const RUN_ARGS = [
+// An image built from this folder wins. Otherwise the free public image is
+// downloaded, and if that fails it is built here. SHADOW_IMAGE=none skips the download.
+const LOCAL_IMAGE = NAME;
+const REMOTE_IMAGE = process.env.SHADOW_IMAGE === 'none' ? '' : process.env.SHADOW_IMAGE || 'ghcr.io/madhav1811/shadow-browser:latest';
+
+const runArgs = (image) => [
   'run', '-d', '--name', NAME, '--hostname', NAME, '--init',
   '-p', '127.0.0.1:9223:9223', '-p', '127.0.0.1:6080:6080',
   '--shm-size=1g', '-v', `${VOLUME}:/data`,
-  '--restart', 'unless-stopped', NAME,
+  '--restart', 'unless-stopped', image,
 ];
 
 const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const ALLOWED_ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
 
+// Websites that may connect after the user types a pairing code.
+const SITE_ORIGINS = new Set(
+  (process.env.SHADOW_SITE_ORIGINS || 'https://madhav1811.github.io,http://localhost:6100,http://127.0.0.1:6100')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+);
+
 // ---------- Docker ----------
 
 function docker(...args) {
+  return dockerWith({}, ...args);
+}
+
+function dockerWith({ timeout = 90_000 }, ...args) {
   return new Promise((resolve) => {
-    execFile('docker', args, { timeout: 90_000 }, (err, stdout, stderr) => {
+    execFile('docker', args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve({
         ok: !err,
         out: String(stdout).trim(),
@@ -52,17 +73,62 @@ async function containerState() {
   return 'docker-down';
 }
 
-async function startContainer() {
-  const state = await containerState();
-  if (state === 'docker-down') throw new Error('Docker Desktop is not running. Open it and try again.');
-  if (state === 'running') return;
-  const r = state === 'missing' ? await docker(...RUN_ARGS) : await docker('start', NAME);
-  if (!r.ok) {
-    if (/Unable to find image|pull access denied/i.test(r.err)) {
-      throw new Error('The shadow-browser image is missing. Run "docker build -t shadow-browser ." in the project folder.');
-    }
-    throw new Error(r.err || 'Could not start the hidden browser.');
+// What the helper is busy with during a start, shown on both pages.
+let progress = '';
+let starting = null;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Open Docker Desktop if it is closed, and wait until it answers.
+async function ensureDocker() {
+  if ((await containerState()) !== 'docker-down') return;
+  if (process.platform !== 'darwin') throw new Error('Docker is not running. Start it and try again.');
+  progress = 'Opening Docker Desktop';
+  await new Promise((resolve) => execFile('open', ['-a', 'Docker'], () => resolve()));
+  for (let i = 0; i < 90; i++) {
+    await wait(2000);
+    if ((await containerState()) !== 'docker-down') return;
   }
+  throw new Error('Docker Desktop did not start. Open it yourself and try again.');
+}
+
+// Use the image built here; if there is none, build it from this folder.
+async function ensureImage() {
+  if ((await docker('image', 'inspect', LOCAL_IMAGE)).ok) return LOCAL_IMAGE;
+  if (REMOTE_IMAGE) {
+    if ((await docker('image', 'inspect', REMOTE_IMAGE)).ok) return REMOTE_IMAGE;
+    progress = 'Downloading the browser (first time only)';
+    if ((await dockerWith({ timeout: 20 * 60_000 }, 'pull', '-q', REMOTE_IMAGE)).ok) return REMOTE_IMAGE;
+  }
+  progress = 'Building the browser (first time only, 3 to 10 minutes)';
+  const built = await dockerWith({ timeout: 30 * 60_000 }, 'build', '-q', '-t', LOCAL_IMAGE, DIR);
+  if (built.ok) return LOCAL_IMAGE;
+  throw new Error(`Could not build the browser image. ${built.err.split('\n').pop()}`);
+}
+
+async function startContainer() {
+  // Two clicks at once share one start instead of racing each other.
+  if (!starting) {
+    starting = (async () => {
+      await ensureDocker();
+      const state = await containerState();
+      if (state === 'running') return;
+      let r;
+      if (state === 'missing') {
+        const image = await ensureImage();
+        progress = 'Starting the hidden browser';
+        r = await docker(...runArgs(image));
+      } else {
+        progress = 'Starting the hidden browser';
+        r = await docker('start', NAME);
+      }
+      if (!r.ok) throw new Error(r.err || 'Could not start the hidden browser.');
+    })().finally(() => {
+      starting = null;
+      progress = '';
+    });
+  }
+  return starting;
 }
 
 // ---------- Talking to the hidden browser ----------
@@ -277,11 +343,78 @@ function findShortcut(shortcuts, id) {
   return found;
 }
 
+// An error caused by the request (wrong code, etc.), answered with 400.
+const userError = (message) => Object.assign(new Error(message), { status: 400 });
+
+// ---------- Pairing a website ----------
+// A website on SITE_ORIGINS may steer the browser only after the user types
+// the 6-digit code shown on the control page. It then gets a long random
+// token; only a fingerprint of that token is saved in config.local.json.
+
+const newPairCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+const fingerprint = (token) => createHash('sha256').update(token).digest('hex');
+
+let pairCode = newPairCode();
+let pairFailures = 0;
+let pairLockedUntil = 0;
+
+async function loadPairings() {
+  const { pairings } = await readConfig();
+  return Array.isArray(pairings) ? pairings : [];
+}
+
+async function savePairings(pairings) {
+  const config = await readConfig();
+  await writeFile(CONFIG, JSON.stringify({ ...config, pairings }, null, 2) + '\n');
+}
+
+function bearer(req) {
+  const m = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(req.headers.authorization || '');
+  return m ? m[1] : '';
+}
+
+async function isPaired(req, origin) {
+  const token = bearer(req);
+  if (!token) return false;
+  const hash = fingerprint(token);
+  return (await loadPairings()).some((p) => p.origin === origin && p.hash === hash);
+}
+
+async function pair(origin, code) {
+  if (Date.now() < pairLockedUntil) throw userError('Too many wrong codes. Wait a minute and try again.');
+  if (String(code || '').trim() !== pairCode) {
+    if (++pairFailures >= 5) {
+      // Five misses: new code and a one-minute pause, so it can't be guessed.
+      pairFailures = 0;
+      pairCode = newPairCode();
+      pairLockedUntil = Date.now() + 60_000;
+    }
+    throw userError('That code is not right. Check the control page and try again.');
+  }
+  const token = randomBytes(32).toString('base64url');
+  const pairings = await loadPairings();
+  pairings.push({ id: newId(), origin, hash: fingerprint(token), created: new Date().toISOString() });
+  await savePairings(pairings);
+  pairCode = newPairCode(); // each code works once
+  pairFailures = 0;
+  return token;
+}
+
+async function unpair(req, origin) {
+  const hash = fingerprint(bearer(req));
+  await savePairings((await loadPairings()).filter((p) => !(p.origin === origin && p.hash === hash)));
+}
+
 // ---------- Status ----------
 
-async function status() {
-  const [state, shortcuts] = await Promise.all([containerState(), loadShortcuts()]);
-  const result = { state, ready: false, url: '', title: '', tabs: [], shortcuts };
+async function status({ forSelf = false } = {}) {
+  const [state, shortcuts, pairings] = await Promise.all([containerState(), loadShortcuts(), loadPairings()]);
+  const result = { state, ready: false, url: '', title: '', tabs: [], shortcuts, progress };
+  // Only the control page on this Mac may see the pairing code.
+  if (forSelf) {
+    result.pairCode = pairCode;
+    result.pairedSites = [...new Set(pairings.map((p) => p.origin))];
+  }
   if (state !== 'running') return result;
   try {
     const tabs = await listTabs();
@@ -398,7 +531,75 @@ const actions = {
     findShortcut(shortcuts, body.id);
     await saveShortcuts(shortcuts.filter((s) => s.id !== body.id));
   },
+  async 'unpair-all'() {
+    await savePairings([]);
+  },
 };
+
+// Actions a paired website may not run: only the control page can.
+const SELF_ONLY = new Set(['unpair-all']);
+
+function allowSite(res, origin) {
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+}
+
+// Requests from a paired website (see "Pairing a website").
+async function handleSite(req, res, pathname, origin) {
+  allowSite(res, origin);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Methods': 'GET, POST',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Max-Age': '600',
+      // Lets Chrome's local-network check pass for a site served from the web.
+      ...(req.headers['access-control-request-private-network'] ? { 'Access-Control-Allow-Private-Network': 'true' } : {}),
+    });
+    res.end();
+    return;
+  }
+
+  const paired = await isPaired(req, origin);
+
+  if (req.method === 'GET' && pathname === '/api/hello') {
+    json(res, 200, { app: 'shadow-browser', version: 1, paired });
+    return;
+  }
+
+  const isJsonPost = req.method === 'POST' && (req.headers['content-type'] || '').startsWith('application/json');
+
+  if (isJsonPost && pathname === '/api/pair') {
+    const body = await readBody(req);
+    json(res, 200, { ok: true, token: await pair(origin, body.code) });
+    return;
+  }
+
+  if (!paired) {
+    json(res, 401, { error: 'Not paired. Enter the code from the control page.' });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/status') {
+    json(res, 200, await status());
+    return;
+  }
+
+  if (isJsonPost && pathname === '/api/unpair') {
+    await unpair(req, origin);
+    json(res, 200, { ok: true });
+    return;
+  }
+
+  const name = pathname.slice('/api/'.length);
+  if (isJsonPost && pathname.startsWith('/api/') && Object.hasOwn(actions, name) && !SELF_ONLY.has(name)) {
+    const result = (await actions[name](await readBody(req))) || {};
+    json(res, 200, { ok: true, ...result });
+    return;
+  }
+
+  json(res, 404, { error: 'Unknown action' });
+}
 
 const server = http.createServer(async (req, res) => {
   // Only answer requests that really come from this page on this Mac.
@@ -407,8 +608,20 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const { pathname } = new URL(req.url, `http://${req.headers.host}`);
+  const origin = req.headers.origin;
 
   try {
+    // A connecting website: its own rules, and a pairing code first.
+    if (origin && SITE_ORIGINS.has(origin) && pathname.startsWith('/api/')) {
+      await handleSite(req, res, pathname, origin);
+      return;
+    }
+    // Any other website is turned away.
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      json(res, 403, { error: 'Forbidden' });
+      return;
+    }
+
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
       const html = await readFile(PAGE);
       res.writeHead(200, {
@@ -422,14 +635,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname === '/api/status') {
-      json(res, 200, await status());
+      const site = req.headers['sec-fetch-site'];
+      json(res, 200, await status({ forSelf: !site || site === 'same-origin' || site === 'none' }));
       return;
     }
 
     if (req.method === 'POST' && pathname.startsWith('/api/')) {
-      const origin = req.headers.origin;
       const isJson = (req.headers['content-type'] || '').startsWith('application/json');
-      if (!isJson || (origin && !ALLOWED_ORIGINS.has(origin))) {
+      if (!isJson) {
         json(res, 403, { error: 'Forbidden' });
         return;
       }
@@ -447,12 +660,92 @@ const server = http.createServer(async (req, res) => {
 
     res.writeHead(404).end('Not found');
   } catch (err) {
-    json(res, 500, { error: err.message || 'Something went wrong.' });
+    json(res, err.status || 500, { error: err.message || 'Something went wrong.' });
   }
 });
 
+// ---------- Running in the background (macOS) ----------
+
+const LABEL = 'com.shadowbrowser.helper';
+const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
+const LOG = path.join(os.homedir(), 'Library', 'Logs', 'shadow-browser.log');
+
+function sh(cmd, args) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout).trim(), err: String(stderr).trim() }));
+  });
+}
+
+const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+async function install() {
+  if (process.platform !== 'darwin') throw new Error('Background install is only for macOS. Run "node server.mjs" instead.');
+  const dockerPath = (await sh('/bin/sh', ['-lc', 'command -v docker'])).out;
+  if (!dockerPath) throw new Error('Docker was not found. Install Docker Desktop first.');
+
+  // A login service gets a bare PATH, so hand it the folders docker lives in.
+  const pathDirs = [path.dirname(dockerPath), '/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+  const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array><string>${xml(process.execPath)}</string><string>${xml(fileURLToPath(import.meta.url))}</string></array>
+  <key>WorkingDirectory</key><string>${xml(DIR)}</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>${xml([...new Set(pathDirs)].join(':'))}</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>${xml(LOG)}</string>
+  <key>StandardErrorPath</key><string>${xml(LOG)}</string>
+</dict>
+</plist>
+`;
+  await mkdir(path.dirname(PLIST), { recursive: true });
+  await mkdir(path.dirname(LOG), { recursive: true });
+  await writeFile(PLIST, plist);
+  const domain = `gui/${process.getuid()}`;
+  await sh('launchctl', ['bootout', `${domain}/${LABEL}`]); // replace an older copy, if any
+  const r = await sh('launchctl', ['bootstrap', domain, PLIST]);
+  if (!r.ok) throw new Error(`Could not start the background helper: ${r.err}`);
+  console.log('Installed. The helper now runs in the background and starts when you log in.');
+  console.log(`Your pairing code is on the control page: http://localhost:${PORT}`);
+  console.log(`Messages go to ${LOG}`);
+}
+
+async function uninstall() {
+  await sh('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
+  await unlink(PLIST).catch(() => {});
+  console.log('Removed. The helper no longer runs in the background.');
+}
+
+const command = process.argv[2];
+if (command === 'install' || command === 'uninstall') {
+  try {
+    await (command === 'install' ? install() : uninstall());
+    process.exit(0);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+} else if (command) {
+  console.error(`Unknown command "${command}". Use: node server.mjs [install | uninstall]`);
+  process.exit(1);
+}
+
 await migrateConfig();
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is already in use: the helper is probably running already (in the background or another Terminal).`);
+  } else {
+    console.error(err.message);
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Shadow Browser control page: http://localhost:${PORT}`);
+  console.log(`Pairing code for the website: ${pairCode}`);
 });

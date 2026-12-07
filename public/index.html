@@ -288,6 +288,10 @@
     color: var(--muted);
   }
   .hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .pair-code {
+    font: 700 28px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .18em; padding: 10px 0 2px;
+  }
 
   .switch-row { display: flex; align-items: center; gap: 12px; }
   .switch-row .label { flex: 1; font-weight: 600; }
@@ -542,6 +546,14 @@
         <p class="hint">Signs the hidden browser out of everything and starts it fresh.</p>
       </section>
 
+      <section class="card panel">
+        <h3>Connect the website</h3>
+        <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
+        <p class="hint">Type this code on the Shadow Browser website to watch and steer from there. Each code works once.</p>
+        <p class="hint" id="pairedSites"></p>
+        <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
+      </section>
+
       <p class="foot">Runs only on this Mac. Nothing here is reachable from your network.</p>
     </aside>
   </div>
@@ -585,6 +597,7 @@
     start: $('start'), stop: $('stop'), restart: $('restart'), wipe: $('wipe'),
     wipeDialog: $('wipeDialog'), wipeCancel: $('wipeCancel'), wipeConfirm: $('wipeConfirm'),
     toast: $('toast'),
+    pairCode: $('pairCode'), pairedSites: $('pairedSites'), unpairAll: $('unpairAll'),
   };
 
   let takeOver = false;
@@ -670,9 +683,11 @@
     const key = currentKey();
     const s = STATES[key];
     const ready = key === 'ready' && !busy;
+    // While starting, show what the helper is doing (opening Docker, downloading).
+    const busyText = busy && last && last.progress ? last.progress : busy;
 
     els.pill.dataset.tone = busy ? 'warn' : s.tone;
-    els.pillText.textContent = busy || s.pill;
+    els.pillText.textContent = busyText || s.pill;
 
     // Live view or cover
     if (ready) {
@@ -681,7 +696,7 @@
     } else {
       unloadView();
       els.cover.hidden = false;
-      els.coverTitle.textContent = busy ? busy : s.title;
+      els.coverTitle.textContent = busy ? busyText : s.title;
       els.coverText.textContent = busy ? 'This takes a few seconds.' : s.text;
       els.coverStart.hidden = busy || !s.start;
     }
@@ -713,6 +728,11 @@
     els.takeHint.textContent = takeOver
       ? 'On: your clicks and typing go to the hidden browser. Turn it off when you finish.'
       : "Off: you only watch, so a stray click can't disturb Claude.";
+
+    const sites = (last && last.pairedSites) || [];
+    els.pairCode.textContent = (last && last.pairCode) || '------';
+    els.pairedSites.textContent = sites.length ? `Connected: ${sites.join(', ')}` : '';
+    els.unpairAll.hidden = !sites.length;
   }
 
   async function refresh() {
@@ -735,6 +755,11 @@
     await run('navigate', { url });
   });
   els.url.addEventListener('focus', () => els.url.select());
+
+  els.unpairAll.addEventListener('click', async () => {
+    await run('unpair-all');
+    toast('Websites disconnected. They need a new code to connect again.');
+  });
 
   els.back.addEventListener('click', () => run('back'));
   els.forward.addEventListener('click', () => run('forward'));
@@ -948,7 +973,7 @@
   });
 
   refresh();
-  setInterval(() => { if (!busy) refresh(); }, 2000);
+  setInterval(refresh, 2000);
 </script>
 </body>
 </html>
