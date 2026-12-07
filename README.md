@@ -50,9 +50,9 @@ Set `SHADOW_IMAGE=none` to always build locally.
 To remove the background helper: `node server.mjs uninstall`. To disconnect
 every website: "Disconnect all websites" on the control page.
 
-The website is published at https://madhav1811.github.io/shadow-browser/.
+The website is published at https://madhav1811.github.io/shadow-browser/ and https://shadow-browser-website.vercel.app/.
 Websites allowed to ask for pairing are set with `SHADOW_SITE_ORIGINS`
-(default `https://madhav1811.github.io,http://localhost:6100,http://127.0.0.1:6100`). This works in Chrome
+(default `https://madhav1811.github.io,https://shadow-browser-website.vercel.app,http://localhost:6100,http://127.0.0.1:6100`). This works in Chrome
 and Edge; Safari blocks websites from reaching your own computer, so use the
 control page there.
 

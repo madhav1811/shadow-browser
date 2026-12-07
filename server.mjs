@@ -42,7 +42,7 @@ const ALLOWED_ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:$
 
 // Websites that may connect after the user types a pairing code.
 const SITE_ORIGINS = new Set(
-  (process.env.SHADOW_SITE_ORIGINS || 'https://madhav1811.github.io,http://localhost:6100,http://127.0.0.1:6100')
+  (process.env.SHADOW_SITE_ORIGINS || 'https://madhav1811.github.io,https://shadow-browser-website.vercel.app,http://localhost:6100,http://127.0.0.1:6100')
     .split(',').map((s) => s.trim()).filter(Boolean),
 );
 
