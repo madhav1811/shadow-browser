@@ -1,0 +1,15 @@
+{
+  "version": 0,
+  "shared": {
+    "background": null,
+    "range": [
+      0,
+      null
+    ],
+    "size": {
+      "x": 1152,
+      "y": 648
+    },
+    "audioOffset": 0
+  }
+}

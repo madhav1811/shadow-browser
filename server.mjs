@@ -19,9 +19,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBugs } from './bugs.mjs';
-import { createChat } from './chat.mjs';
+import { createAccounts, createChat } from './chat.mjs';
 import { createGoogle } from './google.mjs';
 import { createPrompts } from './prompts.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SHADOW_UI_PORT || 6090);
@@ -30,7 +31,6 @@ const NAME = process.env.SHADOW_NAME || 'shadow-browser';
 const VOLUME = process.env.SHADOW_VOLUME || 'shadow-profile'; // the first saved login
 const CDP_PORT = Number(process.env.SHADOW_CDP_PORT || 9223);
 const VIEW_PORT = Number(process.env.SHADOW_VIEW_PORT || 6080);
-const CDP = `http://127.0.0.1:${CDP_PORT}`;
 const CONFIG = process.env.SHADOW_CONFIG || path.join(DIR, 'config.local.json');
 // The prompt box keeps its chat here, outside this (public) repository.
 const DATA = process.env.SHADOW_DATA || path.join(os.homedir(), '.shadow-browser');
@@ -41,11 +41,41 @@ const PAGE = path.join(DIR, 'public', 'index.html');
 const LOCAL_IMAGE = 'shadow-browser';
 const REMOTE_IMAGE = process.env.SHADOW_IMAGE === 'none' ? '' : process.env.SHADOW_IMAGE || 'ghcr.io/madhav1811/shadow-browser:latest';
 
-const runArgs = (image, volume) => [
-  'run', '-d', '--name', NAME, '--hostname', NAME, '--init',
-  '-p', `127.0.0.1:${CDP_PORT}:9223`, '-p', `127.0.0.1:${VIEW_PORT}:6080`,
+// ---------- Several browsers ----------
+// Up to MAX_OPEN hidden browsers run at once, one for each saved login. The
+// first slot is the one Terminal, the website and the menu bar panel use; its
+// login only changes when asked. The others are opened for a sandbox on the
+// control page and removed again when they are closed.
+const MAX_OPEN = 3;
+const SLOTS = Array.from({ length: MAX_OPEN }, (_, i) => ({
+  main: i === 0,
+  name: i ? `${NAME}-${i + 1}` : NAME,
+  cdpPort: CDP_PORT + i,
+  viewPort: VIEW_PORT + i,
+}));
+const MAIN = SLOTS[0];
+
+// One of these for each saved login: { volume, slot, chat, ... }. `slot` is
+// null while its browser is not open. Everything below works on the one the
+// current request is about, which `here()` returns.
+const boxes = new Map();
+const scope = new AsyncLocalStorage();
+const here = () => scope.getStore().box;
+const fromSite = () => scope.getStore().site;
+const within = (box, work, site = false) => scope.run({ box, site }, work);
+
+function boxOf(volume) {
+  if (!boxes.has(volume)) {
+    boxes.set(volume, { volume, slot: null, chat: null, progress: '', starting: null, tabOrder: [], opened: 0, loginChecked: 0, seen: Date.now(), google: undefined });
+  }
+  return boxes.get(volume);
+}
+
+const runArgs = (image, volume, slot) => [
+  'run', '-d', '--name', slot.name, '--hostname', slot.name, '--init',
+  '-p', `127.0.0.1:${slot.cdpPort}:9223`, '-p', `127.0.0.1:${slot.viewPort}:6080`,
   '--shm-size=1g', '-v', `${volume}:/data`,
-  '--restart', 'unless-stopped', image,
+  '--restart', slot.main ? 'unless-stopped' : 'no', image,
 ];
 
 const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
@@ -75,24 +105,34 @@ function dockerWith({ timeout = 90_000 }, ...args) {
   });
 }
 
-// state: 'running' | 'stopped' | 'missing' | 'docker-down'
-// volume: the saved login the container uses ('' when there is no container)
-async function containerInfo() {
+// What every slot holds now: { down, slots: [{ slot, state, volume }] }
+// state: 'running' | 'stopped' | 'missing'
+async function lookAtSlots() {
   // "container inspect", not plain "inspect": the image has the same name.
-  const format = '{{.State.Status}} {{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}';
-  const r = await docker('container', 'inspect', '-f', format, NAME);
-  if (r.ok) {
-    const [state, volume = ''] = r.out.split(' ');
-    return { state: state === 'running' ? 'running' : 'stopped', volume };
+  const format = '{{.Name}} {{.State.Status}} {{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}';
+  const r = await docker('container', 'inspect', '-f', format, ...SLOTS.map((s) => s.name));
+  const down = !r.ok && r.err.split('\n').some((line) => line && !/No such container/i.test(line));
+  const rows = down ? [] : r.out.split('\n').map((line) => line.split(' '));
+  const slots = SLOTS.map((slot) => {
+    const row = rows.find(([name]) => name === `/${slot.name}`);
+    return { slot, state: !row ? 'missing' : row[1] === 'running' ? 'running' : 'stopped', volume: row?.[2] || '' };
+  });
+  if (!down) {
+    for (const box of boxes.values()) box.slot = slots.find((s) => s.volume === box.volume)?.slot || null;
   }
-  return { state: /No such container/i.test(r.err) ? 'missing' : 'docker-down', volume: '' };
+  return { down, slots };
+}
+
+// The browser this request is about. state 'missing' when it is not open.
+async function containerInfo(look) {
+  const { down, slots } = look || await lookAtSlots();
+  if (down) return { state: 'docker-down', slot: null };
+  const mine = slots.find((s) => s.volume === here().volume);
+  return mine ? { state: mine.state, slot: mine.slot } : { state: 'missing', slot: null };
 }
 
 const containerState = async () => (await containerInfo()).state;
-
-// What the helper is busy with during a start, shown on both pages.
-let progress = '';
-let starting = null;
+const setProgress = (text) => { here().progress = text; };
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -100,7 +140,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function ensureDocker() {
   if ((await containerState()) !== 'docker-down') return;
   if (process.platform !== 'darwin') throw new Error('Docker is not running. Start it and try again.');
-  progress = 'Opening Docker Desktop';
+  setProgress('Opening Docker Desktop');
   await new Promise((resolve) => execFile('open', ['-a', 'Docker'], () => resolve()));
   for (let i = 0; i < 90; i++) {
     await wait(2000);
@@ -114,53 +154,80 @@ async function ensureImage() {
   if ((await docker('image', 'inspect', LOCAL_IMAGE)).ok) return LOCAL_IMAGE;
   if (REMOTE_IMAGE) {
     if ((await docker('image', 'inspect', REMOTE_IMAGE)).ok) return REMOTE_IMAGE;
-    progress = 'Downloading the browser (first time only)';
+    setProgress('Downloading the browser (first time only)');
     if ((await dockerWith({ timeout: 20 * 60_000 }, 'pull', '-q', REMOTE_IMAGE)).ok) return REMOTE_IMAGE;
   }
-  progress = 'Building the browser (first time only, 3 to 10 minutes)';
+  setProgress('Building the browser (first time only, 3 to 10 minutes)');
   const built = await dockerWith({ timeout: 30 * 60_000 }, 'build', '-q', '-t', LOCAL_IMAGE, DIR);
   if (built.ok) return LOCAL_IMAGE;
   throw new Error(`Could not build the browser image. ${built.err.split('\n').pop()}`);
 }
 
+// Take a free slot, closing a browser nobody has looked at lately if needed.
+async function freeSlot() {
+  const { slots } = await lookAtSlots();
+  const main = slots[0];
+  if (!main.volume && (await mainVolume()) === here().volume) return MAIN;
+  const free = slots.slice(1).find((s) => s.state !== 'running');
+  if (free) {
+    if (free.state !== 'missing') await removeContainer(free.slot);
+    return free.slot;
+  }
+  const idle = slots.slice(1).map((s) => boxOf(s.volume)).filter(unused(5 * 60_000)).sort((a, b) => a.seen - b.seen)[0];
+  if (idle) {
+    const { slot } = idle;
+    await closeBox(idle);
+    return slot;
+  }
+  throw userError(`${MAX_OPEN} sandboxes are already open. Stop one first.`);
+}
+
+// Not looked at for a while, and Claude is not busy in it.
+const unused = (ms) => (box) => Date.now() - box.seen > ms && !['running', 'stopping'].includes(box.chat?.status());
+
 async function startContainer() {
+  const box = here();
   // Two clicks at once share one start instead of racing each other.
-  if (!starting) {
-    starting = (async () => {
+  if (!box.starting) {
+    box.starting = (async () => {
       await ensureDocker();
-      const state = await containerState();
+      const { state, slot } = await containerInfo();
       if (state === 'running') return;
       let r;
       if (state === 'missing') {
         const image = await ensureImage();
-        progress = 'Starting the hidden browser';
-        r = await docker(...runArgs(image, await chosenVolume()));
+        setProgress('Starting the hidden browser');
+        const free = await freeSlot();
+        r = await docker(...runArgs(image, box.volume, free));
+        if (r.ok) box.slot = free;
+        else await docker('rm', '-f', free.name); // half made, for example when a port is taken
       } else {
-        progress = 'Starting the hidden browser';
-        r = await docker('start', NAME);
+        setProgress('Starting the hidden browser');
+        r = await docker('start', slot.name);
       }
-      if (!r.ok) throw new Error(r.err || 'Could not start the hidden browser.');
+      if (!r.ok) {
+        const port = /(?:ports are not available|already allocated)/i.test(r.err) && r.err.match(/127\.0\.0\.1:(\d+)/)?.[1];
+        throw new Error(port ? `Another program is using port ${port}, which this sandbox needs. Close that program and try again.` : r.err || 'Could not start the hidden browser.');
+      }
     })().finally(() => {
-      starting = null;
-      progress = '';
+      box.starting = null;
+      setProgress('');
     });
   }
-  return starting;
+  return box.starting;
 }
 
 // ---------- Saved logins ----------
 // Each saved login is a Docker volume holding one browser profile. A sandbox
 // names the volume it uses; sandboxes saved before this existed all use VOLUME.
-// Only one login is open at a time: switching recreates the container.
+// Each login has its own browser, so two can be open side by side.
 
 const volumeOf = (shortcut) => shortcut.volume || VOLUME;
 
-// The login to use when there is no container to ask.
-async function chosenVolume() {
-  return (await readConfig()).activeVolume || VOLUME;
+// The login of the first slot.
+async function mainVolume(look) {
+  return (look || await lookAtSlots()).slots[0].volume || (await readConfig()).activeVolume || VOLUME;
 }
-
-const currentVolume = async () => (await containerInfo()).volume || chosenVolume();
 
 // Changes to the container run one after another, never at the same time.
 let containerQueue = Promise.resolve();
@@ -184,12 +251,13 @@ async function waitForBrowser() {
 
 // Ask the browser to close itself and wait until it has. Docker's own stop is
 // too abrupt: sign-ins from the last half minute would not be saved.
-async function closeBrowser() {
-  const run = async () => (await docker('container', 'inspect', '-f', '{{.State.Running}} {{.State.StartedAt}}', NAME)).out;
+async function closeBrowser(slot = here().slot) {
+  if (!slot) return;
+  const run = async () => (await docker('container', 'inspect', '-f', '{{.State.Running}} {{.State.StartedAt}}', slot.name)).out;
   const before = await run();
   if (!before.startsWith('true')) return;
   try {
-    const version = await (await browserFetch('/json/version')).json();
+    const version = await (await fetch(`http://127.0.0.1:${slot.cdpPort}/json/version`, { signal: AbortSignal.timeout(3000) })).json();
     const sock = await openSocket(version.webSocketDebuggerUrl);
     sock.send('Browser.close', {}, { timeout: 3000 }).catch(() => {});
     // Docker may start the container again by itself, so watch for either change.
@@ -200,11 +268,19 @@ async function closeBrowser() {
   }
 }
 
-async function removeContainer() {
-  await closeBrowser();
-  await docker('stop', '-t', '15', NAME);
-  const r = await docker('rm', '-f', NAME);
+async function removeContainer(slot) {
+  if (!slot) return;
+  await closeBrowser(slot);
+  await docker('stop', '-t', '15', slot.name);
+  const r = await docker('rm', '-f', slot.name);
   if (!r.ok && !/No such container/i.test(r.err)) throw new Error(r.err);
+  for (const box of boxes.values()) if (box.slot === slot) Object.assign(box, { slot: null, google: undefined });
+}
+
+// Close a sandbox's browser. Its login stays saved.
+async function closeBox(box) {
+  await box.chat?.stop('browser');
+  await removeContainer(box.slot);
 }
 
 async function removeVolume(volume) {
@@ -213,49 +289,140 @@ async function removeVolume(volume) {
   await updateConfig((config) => { if (config.logins) delete config.logins[volume]; });
 }
 
-async function useVolume(volume) {
-  await ensureDocker();
-  const info = await containerInfo();
-  if (info.state === 'missing' || info.volume !== volume) {
-    if (info.state !== 'missing') {
-      progress = 'Switching to the other login';
-      try {
-        await removeContainer();
-      } finally {
-        progress = '';
-      }
-    }
-    await updateConfig((config) => { config.activeVolume = volume; });
-  }
+// Open this sandbox's browser if it is not open yet.
+async function openBox() {
   await startContainer();
   await waitForBrowser();
+  await shareGoogle().catch((err) => console.error(`Could not share the Google sign-in: ${err.message}`));
 }
 
-// Delete a saved login. If it is the one in use, the browser restarts on `next`.
-async function wipeVolume(volume, next = volume) {
-  const info = await containerInfo();
-  if (info.state === 'docker-down') throw userError('Docker is not running. Start it and try again.');
-  const inUse = info.volume === volume;
-  if (inUse) await removeContainer();
-  await removeVolume(volume);
-  if (inUse || (await chosenVolume()) === volume) {
-    await updateConfig((config) => { config.activeVolume = next; });
+// Give the first slot, which Terminal and the website use, to this sandbox.
+async function makeMain() {
+  await ensureDocker();
+  const box = here();
+  const look = await lookAtSlots();
+  if (look.slots[0].volume !== box.volume) {
+    setProgress('Switching to the other login');
+    try {
+      if (look.slots[0].volume) await closeBox(boxOf(look.slots[0].volume));
+      if (box.slot) await closeBox(box);
+    } finally {
+      setProgress('');
+    }
+    await updateConfig((config) => { config.activeVolume = box.volume; });
+    await closeSiteFeeds({ all: true }); // the website follows to this sandbox's chat
   }
-  if (inUse && info.state === 'running') await startContainer();
+  await openBox();
 }
+
+// Delete a saved login. If its browser is open, it starts again, signed out,
+// unless the sandbox itself is going away; then the first slot moves to `next`.
+async function wipeVolume(volume, next = '') {
+  const look = await lookAtSlots();
+  if (look.down) throw userError('Docker is not running. Start it and try again.');
+  const held = look.slots.find((s) => s.volume === volume);
+  const main = (await mainVolume(look)) === volume;
+  await closeBox(boxOf(volume));
+  if (held) await removeContainer(held.slot);
+  await removeVolume(volume);
+  if (main) await updateConfig((config) => { config.activeVolume = next || volume; });
+  if (held?.state !== 'running') return;
+  if (!next) await within(boxOf(volume), startContainer);
+  else if (main) await within(boxOf(next), makeMain);
+}
+
+// Browsers other than the first are closed when nobody has watched them for
+// half an hour and Claude is not working in them.
+setInterval(() => {
+  const old = [...boxes.values()].filter((b) => b.slot && !b.slot.main).filter(unused(30 * 60_000));
+  for (const box of old) exclusive(() => (unused(30 * 60_000)(box) ? closeBox(box) : null)).catch(() => {});
+}, 60_000).unref();
+
+// ---------- One Google account for all ----------
+// Sign in to Google in one hidden browser and the others get the same sign-in;
+// signing out or changing account carries over too. The cookies go straight
+// from one browser to the other on this Mac and are never saved here.
+
+const GOOGLE = /(^|\.)google\.com$/;
+
+async function browserSocket(slot) {
+  const version = await (await fetch(`http://127.0.0.1:${slot.cdpPort}/json/version`, { signal: AbortSignal.timeout(2000) })).json();
+  return openSocket(version.webSocketDebuggerUrl);
+}
+
+async function googleCookies(slot) {
+  const sock = await browserSocket(slot);
+  try {
+    return (await sock.send('Storage.getCookies')).cookies.filter((c) => GOOGLE.test(c.domain));
+  } finally {
+    sock.close();
+  }
+}
+
+async function setGoogle(slot, old, cookies) {
+  const sock = await browserSocket(slot);
+  try {
+    // There is no "delete" for the whole browser: an expired copy removes one.
+    const gone = old.map((c) => ({ ...cookieToSet(c), expires: 1 }));
+    if (gone.length) await sock.send('Storage.setCookies', { cookies: gone });
+    if (cookies.length) await sock.send('Storage.setCookies', { cookies: cookies.map(cookieToSet) });
+  } finally {
+    sock.close();
+  }
+}
+
+function cookieToSet({ name, value, domain, path: at, secure, httpOnly, sameSite, expires, session, priority, partitionKey }) {
+  const cookie = { name, value, path: at, secure, httpOnly, priority };
+  // A cookie for one exact host has no domain of its own; its address says which.
+  if (domain.startsWith('.')) cookie.domain = domain;
+  else cookie.url = `http${secure ? 's' : ''}://${domain}${at}`;
+  if (sameSite) cookie.sameSite = sameSite;
+  if (partitionKey) cookie.partitionKey = partitionKey;
+  if (!session) cookie.expires = expires;
+  return cookie;
+}
+
+// box.google: the sign-in last seen in that browser ('' is signed out,
+// undefined is not looked at yet). A change since then was made by the user.
+let sharing = Promise.resolve();
+function shareGoogle() {
+  const run = sharing.then(async () => {
+    const { slots } = await lookAtSlots();
+    const open = [];
+    for (const { slot, state, volume } of slots) {
+      if (state !== 'running') continue;
+      const box = boxOf(volume);
+      const cookies = await googleCookies(slot).catch(() => null);
+      if (cookies) open.push({ box, slot, cookies, sid: cookies.find((c) => c.name === 'SID' && c.domain === '.google.com')?.value || '' });
+    }
+    const source = open.find((b) => b.box.google !== undefined && b.sid !== b.box.google) // just changed
+      || open.find((b) => b.box.google) || open.find((b) => b.box.google === undefined && b.sid);
+    for (const b of open) {
+      if (source && b.sid !== source.sid) {
+        await setGoogle(b.slot, b.cookies, source.cookies);
+        b.sid = source.sid;
+      }
+      b.box.google = b.sid;
+    }
+  });
+  sharing = run.catch(() => {});
+  return run;
+}
+setInterval(() => {
+  if ([...boxes.values()].filter((b) => b.slot).length > 1) shareGoogle().catch(() => {});
+}, 15_000).unref();
 
 // Work out from the page on screen whether a sandbox needs a sign-in. It is
 // marked signed in only after a sign-in page was seen to give way to it.
 const LOGIN_PAGE = /(^|[^a-z])(log-?in|sign-?in)([^a-z]|$)/i;
-let opened = { volume: '', at: 0 };
-let loginChecked = 0;
 
 async function noteLogin(tab, volume, shortcuts, logins) {
-  if (Date.now() - loginChecked < 4000 || !/^https?:/.test(tab.url)) return;
-  loginChecked = Date.now();
+  const box = here();
+  if (Date.now() - box.loginChecked < 4000 || !/^https?:/.test(tab.url)) return;
+  box.loginChecked = Date.now();
   const url = new URL(tab.url);
   const onSandbox = shortcuts.some((s) => volumeOf(s) === volume && new URL(s.url).host === url.host);
-  const justOpened = opened.volume === volume && Date.now() - opened.at < 60_000;
+  const justOpened = Date.now() - box.opened < 60_000;
   if (!onSandbox && !justOpened) return;
 
   const sock = await openSocket(tab.socket);
@@ -280,7 +447,9 @@ async function noteLogin(tab, volume, shortcuts, logins) {
 // ---------- Talking to the hidden browser ----------
 
 function browserFetch(pathname, options = {}) {
-  return fetch(`${CDP}${pathname}`, { signal: AbortSignal.timeout(3000), ...options });
+  const { slot } = here();
+  if (!slot) return Promise.reject(userError('This sandbox is not open. Start it first.'));
+  return fetch(`http://127.0.0.1:${slot.cdpPort}${pathname}`, { signal: AbortSignal.timeout(3000), ...options });
 }
 
 async function openSocket(url) {
@@ -320,7 +489,6 @@ async function openSocket(url) {
 // ---------- Tabs ----------
 
 const TAB_ID = /^[A-Za-z0-9-]{8,64}$/;
-const tabOrder = []; // tab ids in the order they first appeared, so the row doesn't jump around
 
 async function rawTabs() {
   const list = await (await browserFetch('/json/list', { signal: AbortSignal.timeout(1500) })).json();
@@ -358,6 +526,7 @@ async function visibleTabIds(tabs) {
 
 async function listTabs() {
   const tabs = await rawTabs();
+  const { tabOrder } = here(); // ids in the order they first appeared, so the row doesn't jump around
   for (const t of tabs) if (!tabOrder.includes(t.id)) tabOrder.push(t.id);
   for (let i = tabOrder.length - 1; i >= 0; i--) {
     if (!tabs.some((t) => t.id === tabOrder[i])) tabOrder.splice(i, 1);
@@ -574,9 +743,9 @@ async function allowPrompts(origin, on) {
 
 // Live chat feeds open on websites, closed as soon as their permission ends.
 const siteFeeds = new Map();
-async function closeSiteFeeds() {
+async function closeSiteFeeds({ all = false } = {}) {
   const allowed = new Set((await loadPairings()).filter((p) => p.prompts === true).map((p) => p.hash));
-  for (const [res, hash] of siteFeeds) if (!allowed.has(hash)) res.end();
+  for (const [res, hash] of siteFeeds) if (all || !allowed.has(hash)) res.end();
 }
 
 async function unpair(req, origin) {
@@ -588,19 +757,26 @@ async function unpair(req, origin) {
 // ---------- Status ----------
 
 async function status({ forSelf = false } = {}) {
-  const [info, config, shortcuts, pairings] = await Promise.all([containerInfo(), readConfig(), loadShortcuts(), loadPairings()]);
-  const { state } = info;
-  const volume = info.volume || config.activeVolume || VOLUME;
+  const look = await lookAtSlots();
+  const [info, config, shortcuts, pairings] = await Promise.all([containerInfo(look), readConfig(), loadShortcuts(), loadPairings()]);
+  const { volume, progress } = here();
+  // Only the first browser is ever "not set up yet"; the others are just closed.
+  const state = info.state === 'missing' && volume !== (await mainVolume(look)) ? 'stopped' : info.state;
+  const openNow = new Set(look.slots.filter((s) => s.state === 'running').map((s) => s.volume));
   const logins = config.logins || {};
   const result = {
-    state, ready: false, url: '', title: '', tabs: [], progress, viewPort: VIEW_PORT,
+    state, ready: false, url: '', title: '', tabs: [], progress, viewPort: (info.slot || MAIN).viewPort,
     shortcuts: shortcuts.map((s) => ({
       id: s.id,
       name: s.name,
       url: s.url,
+      ...(forSelf && { original: s.original || '' }),
       current: volumeOf(s) === volume,
       shared: shortcuts.filter((o) => volumeOf(o) === volumeOf(s)).length > 1,
       login: logins[volumeOf(s)] || '',
+      open: openNow.has(volumeOf(s)),
+      working: boxes.get(volumeOf(s))?.chat?.status() === 'running',
+      main: volumeOf(s) === look.slots[0].volume,
     })),
   };
   // Only the control page on this Mac may see the pairing code.
@@ -658,19 +834,25 @@ const actions = {
     await exclusive(startContainer);
   },
   async stop() {
-    await chat.stop('browser');
+    const box = here();
+    await box.chat.stop('browser');
     await exclusive(async () => {
-      await closeBrowser();
-      const r = await docker('stop', NAME);
+      const { slot } = await containerInfo();
+      if (!slot) return;
+      if (!slot.main) return removeContainer(slot);
+      await closeBrowser(slot);
+      const r = await docker('stop', slot.name);
       if (!r.ok && !/No such container/i.test(r.err)) throw new Error(r.err);
+      box.google = undefined;
     });
   },
   async restart() {
-    await chat.stop('browser');
+    await here().chat.stop('browser');
     await exclusive(async () => {
-      if ((await containerState()) === 'running') {
-        await closeBrowser();
-        const r = await docker('restart', NAME);
+      const { state, slot } = await containerInfo();
+      if (state === 'running') {
+        await closeBrowser(slot);
+        const r = await docker('restart', slot.name);
         if (!r.ok) throw new Error(r.err);
       } else {
         await startContainer();
@@ -679,7 +861,7 @@ const actions = {
   },
   // Every saved login, for every sandbox.
   async wipe() {
-    await chat.stop('browser');
+    await Promise.all([...boxes.values()].map((b) => b.chat?.stop('browser')));
     await exclusive(async () => {
       const list = await docker('volume', 'ls', '-q');
       if (!list.ok) throw new Error(list.err);
@@ -687,9 +869,9 @@ const actions = {
       for (const name of list.out.split('\n')) {
         if (name.startsWith(`${VOLUME}-`) && /^[0-9a-f]{8}$/.test(name.slice(VOLUME.length + 1))) ours.add(name);
       }
-      await removeContainer();
+      for (const { slot, state } of (await lookAtSlots()).slots) if (state !== 'missing') await removeContainer(slot);
       for (const volume of ours) await removeVolume(volume);
-      await startContainer();
+      await within(boxOf(await mainVolume()), startContainer);
     });
   },
   async navigate(body) {
@@ -720,25 +902,39 @@ const actions = {
     if (tabs.length <= 1) await newTab('about:blank');
     await browserFetch(`/json/close/${id}`);
   },
+  // `keep`: only show the sandbox. If its browser is open already, for example
+  // because Claude is working there, leave its page alone.
   async 'shortcut-open'(body) {
     const shortcut = findShortcut(await loadShortcuts(), body.id);
-    const volume = volumeOf(shortcut);
-    // The page opens before anything else may switch logins, so it can never
-    // load under the wrong one.
-    return exclusive(async () => {
-      if ((await currentVolume()) !== volume) await chat.stop('browser');
-      await useVolume(volume);
-      opened = { volume, at: Date.now() };
+    const box = await withChat(boxOf(volumeOf(shortcut)));
+    const site = fromSite();
+    return within(box, () => exclusive(async () => {
+      const was = await containerState();
+      if (site) await makeMain(); // the website shows the first browser only
+      else await openBox();
+      if (body.keep && was === 'running') {
+        // Sandboxes that share a login share a browser too: go to the right site.
+        const shared = (await loadShortcuts()).filter((s) => volumeOf(s) === box.volume).length > 1;
+        const at = shared && box.chat.status() !== 'running' ? (await activeTab())?.url || '' : '';
+        if (!at || (URL.canParse(at) && new URL(at).host === new URL(shortcut.url).host)) return {};
+      }
+      box.opened = Date.now();
+      box.seen = Date.now();
       return { url: await navigate(shortcut.url, { inNewTab: !!body.newTab }) };
-    });
+    }));
+  },
+  // Terminal, the website and the menu bar panel use this sandbox from now on.
+  async 'shortcut-main'(body) {
+    const box = await withChat(boxOf(volumeOf(findShortcut(await loadShortcuts(), body.id))));
+    await within(box, () => exclusive(makeMain));
   },
   async 'shortcut-add'(body) {
     const url = cleanUrl(body.url);
     const shortcuts = await loadShortcuts();
     const id = newId();
     // Its own login, unless asked to share the one that is open now.
-    const volume = body.sameLogin ? await currentVolume() : `${VOLUME}-${id}`;
-    const shortcut = { id, name: cleanName(body.name, url), url, volume };
+    const volume = body.sameLogin ? here().volume : `${VOLUME}-${id}`;
+    const shortcut = { id, name: cleanName(body.name, url), url, volume, original: body.original ? cleanUrl(body.original) : '' };
     await saveShortcuts([...shortcuts, shortcut]);
     return { shortcut };
   },
@@ -747,6 +943,7 @@ const actions = {
     const shortcut = findShortcut(shortcuts, body.id);
     shortcut.url = cleanUrl(body.url);
     shortcut.name = cleanName(body.name, shortcut.url);
+    if (body.original !== undefined) shortcut.original = body.original ? cleanUrl(body.original) : '';
     await saveShortcuts(shortcuts);
     return { shortcut };
   },
@@ -755,14 +952,18 @@ const actions = {
     const others = (await loadShortcuts()).filter((s) => s.id !== body.id);
     // Its login goes too, unless another sandbox still uses it.
     if (!others.some((s) => volumeOf(s) === volume)) {
-      if ((await currentVolume()) === volume) await chat.stop('browser');
-      await exclusive(() => wipeVolume(volume, others.length ? volumeOf(others[0]) : VOLUME));
+      await exclusive(async () => {
+        // The first browser moves on to a sandbox that is not open elsewhere.
+        const { slots } = await lookAtSlots();
+        const next = others.map(volumeOf).find((v) => !slots.some((s) => s.volume === v)) || others.map(volumeOf)[0] || (volume === VOLUME ? `${VOLUME}-${newId()}` : VOLUME);
+        await wipeVolume(volume, next);
+        await dropChat(volume);
+      });
     }
     await saveShortcuts((await loadShortcuts()).filter((s) => s.id !== body.id));
   },
   async 'shortcut-wipe'(body) {
     const volume = volumeOf(findShortcut(await loadShortcuts(), body.id));
-    if ((await currentVolume()) === volume) await chat.stop('browser');
     await exclusive(() => wipeVolume(volume));
   },
   async 'unpair-all'() {
@@ -775,20 +976,56 @@ const actions = {
 };
 
 // Actions a paired website may not run: only the control page can.
-const SELF_ONLY = new Set(['unpair-all', 'site-prompts', 'wipe', 'shortcut-wipe', 'shortcut-delete']);
+const SELF_ONLY = new Set(['unpair-all', 'site-prompts', 'wipe', 'shortcut-wipe', 'shortcut-delete', 'shortcut-main']);
 
 // ---------- The prompt box ----------
 // Served to the control page. A paired website gets only handleSiteChat below.
 
-const chat = await createChat({
-  dataDir: DATA, cdpUrl: CDP, activeTab,
-  async onBugs(found, folders) {
-    const volume = await currentVolume();
-    const sandbox = (await loadShortcuts()).find((s) => volumeOf(s) === volume)?.name || '';
-    await bugs.add(found, { sandbox, folders });
-  },
-});
-const bugs = await createBugs({ dataDir: DATA, changed: () => chat.announce({ type: 'bugs' }) });
+const accounts = await createAccounts({ dataDir: DATA });
+
+// Every sandbox login has a chat of its own. The first one ever used keeps the
+// place it had when there was only one.
+async function withChat(box) {
+  box.making ||= (async () => {
+    let { firstChat } = await readConfig();
+    if (!firstChat) {
+      firstChat = await mainVolume();
+      await updateConfig((config) => { config.firstChat ||= firstChat; });
+    }
+    const first = box.volume === firstChat;
+    const like = first ? {} : (await withChat(boxOf(firstChat))).chat.login();
+    box.chat = await createChat({
+      dataDir: first ? DATA : path.join(DATA, 'boxes', box.volume),
+      accounts,
+      like,
+      cdpUrl: () => `http://127.0.0.1:${(box.slot || MAIN).cdpPort}`,
+      activeTab: () => within(box, activeTab),
+      // The site this sandbox copies, if the user gave its link.
+      async originalSite(url) {
+        const mine = (await loadShortcuts()).filter((s) => volumeOf(s) === box.volume);
+        const host = URL.canParse(url) ? new URL(url).host : '';
+        return (mine.find((s) => new URL(s.url).host === host) || mine.find((s) => s.original))?.original || '';
+      },
+      async onBugs(found, folders) {
+        const shortcut = (await loadShortcuts()).find((s) => volumeOf(s) === box.volume);
+        await bugs.add(found, { sandbox: shortcut?.name || '', box: shortcut?.id || '', folders });
+      },
+    });
+    return box;
+  })().catch((err) => {
+    box.making = null;
+    throw err;
+  });
+  return box.making;
+}
+
+// The chat goes when its sandbox is deleted.
+async function dropChat(volume) {
+  await boxes.get(volume)?.chat?.reset();
+}
+
+const announce = (message) => { for (const box of boxes.values()) box.chat?.announce(message); };
+const bugs = await createBugs({ dataDir: DATA, changed: () => announce({ type: 'bugs' }) });
 const google = createGoogle({ dataDir: DATA });
 let uploading = false;
 
@@ -796,22 +1033,37 @@ async function uploadBugs(body) {
   if (uploading) throw userError('An upload is already running.');
   const ids = Array.isArray(body.ids) ? body.ids : [];
   const noShot = Array.isArray(body.noShot) ? body.noShot : [];
+  const withOriginal = Array.isArray(body.withOriginal) ? body.withOriginal : []; // only when ticked
   const chosen = bugs.list().filter((b) => ids.includes(b.id) && !b.uploaded).slice(0, 30);
   if (!chosen.length) throw userError('Tick at least one bug.');
   uploading = true;
-  chat.announce({ type: 'bugs' });
+  announce({ type: 'bugs' });
   try {
-    const { email, env } = await chat.accountInUse();
-    const list = chosen.map((b) => ({ ...b, shot: b.shot && !noShot.includes(b.id) ? bugs.shotOf(b.id) : '', shotLink: noShot.includes(b.id) ? '' : b.shotLink }));
+    const { email, env } = await here().chat.accountInUse();
+    const list = chosen.map((b) => ({ ...b, hasShot: b.shot, shot: b.shot && !noShot.includes(b.id) ? bugs.shotOf(b.id) : '', shotLink: noShot.includes(b.id) ? '' : b.shotLink,
+      originalShot: b.original === 'seen' && withOriginal.includes(b.id) ? bugs.shotOf(b.id, 'original') : '', originalLink: withOriginal.includes(b.id) ? b.originalLink : '' }));
     await google.upload(list, { email, env, workDir: path.join(DATA, 'uploads') }, (id, fields) => bugs.update(id, fields));
-    const missed = list.filter((b) => b.shotProblem).length;
+    const missed = list.filter((b) => b.shotProblem || b.originalProblem).length;
     return { count: list.length, missed };
   } catch (err) {
     console.error(`${new Date().toISOString()} Upload failed: ${err.message}`);
     throw err;
   } finally {
     uploading = false;
-    chat.announce({ type: 'bugs' });
+    announce({ type: 'bugs' });
+  }
+}
+
+// Choosing the sheet. One thing at a time, and never during an upload.
+async function withSheet(work) {
+  if (uploading) throw userError('Wait until the upload or the last sheet step is done.');
+  uploading = 'sheet';
+  try {
+    const { email, env } = await here().chat.accountInUse();
+    return await work({ email, env, workDir: path.join(DATA, 'uploads') });
+  } finally {
+    uploading = false;
+    announce({ type: 'bugs' });
   }
 }
 
@@ -819,28 +1071,32 @@ const prompts = await createPrompts({ dataDir: DATA });
 
 const chatActions = {
   async bugs() {
-    const email = await chat.accountInUse().then((a) => a.email, () => '');
-    return { bugs: bugs.list(), uploading, links: await google.places(email) };
+    const email = await here().chat.accountInUse().then((a) => a.email, () => '');
+    return { bugs: bugs.list(), uploading: uploading === true, links: await google.places(email) };
   },
   'bugs-upload': (body) => uploadBugs(body),
-  'bugs-clear': () => bugs.clearUploaded(),
+  'sheet-look': (body) => withSheet((account) => google.look(body, account)),
+  'sheet-use': (body) => withSheet((account) => google.use(body, account)),
+  'sheet-new': (body) => withSheet((account) => google.make(body, account)),
+  'sheet-images': (body) => withSheet((account) => google.images(body, account)),
+  'bugs-clear': (body) => bugs.clearUploaded(Array.isArray(body.ids) ? body.ids : []),
   'bug-delete': (body) => bugs.remove(String(body.id || '')),
   prompts: () => prompts.list(),
   'prompt-save': (body) => prompts.save(body),
   'prompt-delete': (body) => prompts.remove(body),
-  send: (body) => chat.send(body),
-  continue: () => chat.resume(),
-  stop: () => chat.stop('user'),
-  pause: () => chat.stop('pause'),
-  reset: () => chat.reset(),
-  connect: () => chat.connect(),
-  disconnect: () => chat.disconnect(),
-  cancel: () => chat.cancel(),
-  sessions: () => chat.sessions(),
-  'session-use': (body) => chat.carryOn(String(body.id || '')),
-  'account-add': () => chat.addAccount(),
-  'account-use': (body) => chat.useAccount(String(body.id || '')),
-  'account-remove': (body) => chat.removeAccount(String(body.id || '')),
+  send: (body) => here().chat.send(body),
+  continue: () => here().chat.resume(),
+  stop: () => here().chat.stop('user'),
+  pause: () => here().chat.stop('pause'),
+  reset: () => here().chat.reset(),
+  connect: () => here().chat.connect(),
+  disconnect: () => here().chat.disconnect(),
+  cancel: () => here().chat.cancel(),
+  sessions: () => here().chat.sessions(),
+  'session-use': (body) => here().chat.carryOn(String(body.id || '')),
+  'account-add': () => here().chat.addAccount(),
+  'account-use': (body) => here().chat.useAccount(String(body.id || '')),
+  'account-remove': (body) => here().chat.removeAccount(String(body.id || '')),
   // A picture of the page on screen, to attach to a message.
   async view() {
     const shot = await cdp((send) => send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }));
@@ -857,7 +1113,7 @@ async function handleChat(req, res, pathname) {
   const name = pathname.slice('/api/chat/'.length);
 
   if (req.method === 'GET' && name === 'events') {
-    chat.watch(req, res);
+    here().chat.watch(req, res);
     return;
   }
   // For the menu bar panel.
@@ -873,8 +1129,9 @@ async function handleChat(req, res, pathname) {
     return;
   }
   if (req.method === 'GET' && name.startsWith('bug-image/')) {
-    const id = name.slice('bug-image/'.length);
-    const bytes = bugs.list().some((b) => b.id === id && b.shot) && await readFile(bugs.shotOf(id)).catch(() => null);
+    const [, id, which = ''] = /^(\w+)(?:-(original))?$/.exec(name.slice('bug-image/'.length)) || [];
+    const has = (b) => (which ? b.original === 'seen' : b.shot);
+    const bytes = bugs.list().some((b) => b.id === id && has(b)) && await readFile(bugs.shotOf(id, which)).catch(() => null);
     if (!bytes) {
       json(res, 404, { error: 'That image is gone.' });
       return;
@@ -884,7 +1141,7 @@ async function handleChat(req, res, pathname) {
     return;
   }
   if (req.method === 'GET' && name.startsWith('image/')) {
-    const image = await chat.image(name.slice('image/'.length));
+    const image = await here().chat.image(name.slice('image/'.length));
     if (!image) {
       json(res, 404, { error: 'That image is gone.' });
       return;
@@ -925,7 +1182,7 @@ async function handleSiteChat(req, res, name, origin) {
   if (req.method === 'GET' && name === 'events') {
     siteFeeds.set(res, fingerprint(bearer(req)));
     res.on('close', () => siteFeeds.delete(res));
-    chat.watch(req, res, forSite);
+    here().chat.watch(req, res, forSite);
     return;
   }
   const isJson = (req.headers['content-type'] || '').startsWith('application/json');
@@ -941,7 +1198,7 @@ async function handleSiteChat(req, res, name, origin) {
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
-    chat.killNow();
+    for (const box of boxes.values()) box.chat?.killNow();
     process.exit(0);
   });
 }
@@ -1016,6 +1273,9 @@ async function handleSite(req, res, pathname, origin) {
 // Read once, so the page always matches the helper that serves it. Restart the
 // helper to see a changed page.
 const page = await readFile(PAGE);
+// The Motion Canvas eye on it: its player and its scene, built from website/animation.
+const motion = {};
+for (const name of ['player.js', 'eye.js']) motion[`/motion/${name}`] = await readFile(path.join(DIR, 'public', 'motion', name)).catch(() => null);
 
 const server = http.createServer(async (req, res) => {
   // Only answer requests that really come from this page on this Mac.
@@ -1023,66 +1283,97 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  const { pathname } = new URL(req.url, `http://${req.headers.host}`);
+  const { pathname, searchParams } = new URL(req.url, `http://${req.headers.host}`);
   const origin = req.headers.origin;
 
   try {
-    // A connecting website: its own rules, and a pairing code first.
-    if (origin && SITE_ORIGINS.has(origin) && pathname.startsWith('/api/')) {
-      await handleSite(req, res, pathname, origin);
+    if (pathname.startsWith('/api/')) {
+      const site = !!origin && SITE_ORIGINS.has(origin);
+      const box = await withChat(await boxFor(site ? '' : searchParams.get('box'), pathname));
+      if (searchParams.has('box')) box.seen = Date.now();
+      await within(box, () => answer(req, res, pathname, origin), site);
       return;
     }
-    // Any other website is turned away.
-    if (origin && !ALLOWED_ORIGINS.has(origin)) {
-      json(res, 403, { error: 'Forbidden' });
-      return;
-    }
-
-    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Frame-Options': 'DENY',
-        'Referrer-Policy': 'no-referrer',
-      });
-      res.end(page);
-      return;
-    }
-
-    if (req.method === 'GET' && pathname === '/api/status') {
-      const site = req.headers['sec-fetch-site'];
-      json(res, 200, await status({ forSelf: !site || site === 'same-origin' || site === 'none' }));
-      return;
-    }
-
-    if (pathname.startsWith('/api/chat/')) {
-      await handleChat(req, res, pathname);
-      return;
-    }
-
-    if (req.method === 'POST' && pathname.startsWith('/api/')) {
-      const isJson = (req.headers['content-type'] || '').startsWith('application/json');
-      if (!isJson) {
-        json(res, 403, { error: 'Forbidden' });
-        return;
-      }
-      const action = Object.hasOwn(actions, pathname.slice('/api/'.length))
-        ? actions[pathname.slice('/api/'.length)]
-        : null;
-      if (!action) {
-        json(res, 404, { error: 'Unknown action' });
-        return;
-      }
-      const result = (await action(await readBody(req))) || {};
-      json(res, 200, { ok: true, ...result });
-      return;
-    }
-
-    res.writeHead(404).end('Not found');
+    await answer(req, res, pathname, origin);
   } catch (err) {
     json(res, err.status || 500, { error: err.message || 'Something went wrong.' });
   }
 });
+
+// Which sandbox a request is about. Without one it is the first browser, or
+// for the menu bar panel, the one where Claude is working.
+async function boxFor(id, pathname) {
+  const shortcut = id && (await loadShortcuts()).find((s) => s.id === id);
+  if (shortcut) return boxOf(volumeOf(shortcut));
+  // Never act on another sandbox because the one asked for was deleted.
+  if (id && pathname !== '/api/status') throw userError('That sandbox no longer exists.');
+  if (/^\/api\/chat\/(panel|shot|pause|continue)$/.test(pathname)) {
+    const busy = [...boxes.values()].find((b) => b.chat?.status() === 'running') || [...boxes.values()].find((b) => b.chat?.status() === 'paused' && b.slot);
+    if (busy) return busy;
+  }
+  return boxOf(await mainVolume());
+}
+
+async function answer(req, res, pathname, origin) {
+  // A connecting website: its own rules, and a pairing code first.
+  if (origin && SITE_ORIGINS.has(origin) && pathname.startsWith('/api/')) {
+    await handleSite(req, res, pathname, origin);
+    return;
+  }
+  // Any other website is turned away.
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    json(res, 403, { error: 'Forbidden' });
+    return;
+  }
+
+  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end(page);
+    return;
+  }
+
+  if (req.method === 'GET' && Object.hasOwn(motion, pathname) && motion[pathname]) {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.end(motion[pathname]);
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/status') {
+    const site = req.headers['sec-fetch-site'];
+    json(res, 200, await status({ forSelf: !site || site === 'same-origin' || site === 'none' }));
+    return;
+  }
+
+  if (pathname.startsWith('/api/chat/')) {
+    await handleChat(req, res, pathname);
+    return;
+  }
+
+  if (req.method === 'POST' && pathname.startsWith('/api/')) {
+    const isJson = (req.headers['content-type'] || '').startsWith('application/json');
+    if (!isJson) {
+      json(res, 403, { error: 'Forbidden' });
+      return;
+    }
+    const action = Object.hasOwn(actions, pathname.slice('/api/'.length))
+      ? actions[pathname.slice('/api/'.length)]
+      : null;
+    if (!action) {
+      json(res, 404, { error: 'Unknown action' });
+      return;
+    }
+    const result = (await action(await readBody(req))) || {};
+    json(res, 200, { ok: true, ...result });
+    return;
+  }
+
+  res.writeHead(404).end('Not found');
+}
 
 // ---------- Running in the background (macOS) ----------
 

@@ -74,25 +74,22 @@
   button:disabled { cursor: not-allowed; opacity: .45; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  /* As wide as it can be with the whole browser still on screen. */
   .page {
-    max-width: 1560px;
+    --side: 400px;
+    width: min(100%, max(1080px, calc((100vh - 232px) * 1.6 + var(--side) + 64px)));
     margin: 0 auto;
-    padding: 20px 24px 28px;
-    min-height: 100%;
+    padding: 14px 24px 24px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
   }
 
   /* ---------- Header ---------- */
-  header {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
+  header { position: relative; z-index: 5; display: flex; align-items: center; gap: 10px; height: 44px; }
   .logo {
-    width: 40px; height: 40px;
-    border-radius: 12px;
+    width: 36px; height: 36px;
+    border-radius: 11px;
     background: linear-gradient(140deg, #8a6bff, #5a37f0);
     display: grid; place-items: center;
     box-shadow: 0 6px 16px -6px rgba(109, 74, 255, .7);
@@ -100,7 +97,7 @@
   }
   .brand h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 650;
     letter-spacing: -.01em;
     line-height: 1.2;
@@ -129,14 +126,57 @@
   /* ---------- Layout ---------- */
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 18px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) var(--side);
+    gap: 16px;
   }
-  @media (max-width: 980px) {
+  .bugs { grid-column: 1 / -1; }
+  /* The browser sets the height; the chat fills the same height and scrolls inside. */
+  .chat { contain: size; min-height: 560px; display: flex; flex-direction: column; overflow-y: auto; }
+  @media (max-width: 1040px) {
+    .page { padding: 12px 14px 20px; }
     .layout { grid-template-columns: minmax(0, 1fr); }
-    .page { padding: 16px; }
+    .chat { contain: none; min-height: 0; }
   }
+
+  /* ---------- Menus in the header ---------- */
+  .menu { position: relative; }
+  .menu > summary {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 600;
+    cursor: pointer; list-style: none; white-space: nowrap; user-select: none;
+  }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu > summary:hover, .menu[open] > summary { border-color: var(--accent); }
+  .menu > summary .name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .menu > summary .chev { color: var(--muted); transition: rotate .18s; }
+  .menu[open] > summary .chev { rotate: 180deg; }
+  .menu.plain > summary { width: 36px; padding: 0; justify-content: center; color: var(--muted); }
+  .menu .drop {
+    position: absolute; z-index: 10; top: calc(100% + 8px); right: 0; width: 320px; max-height: calc(100vh - 90px); overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: 0 24px 60px -20px rgba(23, 21, 42, .45); animation: drop .16s ease-out;
+  }
+  @keyframes drop { from { opacity: 0; translate: 0 -6px; } }
+  .drop section + section { border-top: 1px solid var(--border); }
+  .chat-head .menu > summary { width: 28px; height: 28px; border-color: transparent; background: none; }
+  .chat-head .menu > summary:hover { background: var(--surface-2); }
+  .chat-head .drop { width: 200px; padding: 6px; }
+  .chat-head .drop button { display: block; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: left; color: var(--text); }
+  .chat-head .drop button:hover:not(:disabled) { background: var(--surface-2); text-decoration: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .menu.boxes, .menu.plain { position: static; }
+    .menu.boxes .drop, .menu.gear .drop { left: 0; right: 0; width: auto; }
+    .brand p, .menu.boxes .chev { display: none; }
+    .menu > summary .name { max-width: 70px; }
+  }
+  @media (max-width: 460px) { .brand { display: none; } }
+
+  /* Things arrive one after the other. */
+  .window, .chat { animation: arrive .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .chat { animation-delay: .07s; }
+  @keyframes arrive { from { opacity: 0; translate: 0 12px; } }
+  @media (prefers-reduced-motion: reduce) { .window, .chat, .menu .drop { animation: none; } .menu > summary .chev { transition: none; } }
 
   .card {
     background: var(--surface);
@@ -235,7 +275,7 @@
   .screen {
     position: relative;
     aspect-ratio: 1440 / 900;
-    background: var(--screen);
+    background: var(--surface);
   }
   .screen iframe {
     position: absolute; inset: 0;
@@ -245,29 +285,23 @@
   .screen.control { box-shadow: inset 0 0 0 3px var(--warn); }
   .cover {
     position: absolute; inset: 0;
-    display: grid; place-items: center;
-    text-align: center;
-    padding: 24px;
-    color: #c9c6dd;
-    background:
-      radial-gradient(520px 260px at 50% 40%, rgba(124, 92, 255, .22), transparent 70%),
-      var(--screen);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; overflow: hidden;
+    background: radial-gradient(60% 70% at 50% 42%, var(--accent-soft), transparent 75%), var(--surface);
   }
   .cover[hidden] { display: none; }
-  .cover .eye {
-    width: 64px; height: 64px; border-radius: 20px;
-    margin: 0 auto 16px;
-    display: grid; place-items: center;
-    background: rgba(255, 255, 255, .06);
-    border: 1px solid rgba(255, 255, 255, .1);
-  }
-  .cover h2 { margin: 0 0 6px; font-size: 19px; font-weight: 620; color: #fff; }
-  .cover p { margin: 0 auto 18px; max-width: 420px; font-size: 14px; color: #a9a6c0; }
+  /* The Motion Canvas eye; the plain one shows until it has loaded. */
+  .scene { position: relative; flex: 0 1 clamp(240px, 58%, 480px); min-height: 0; width: 100%; display: grid; place-items: center; }
+  .scene svg { width: 72px; height: 72px; color: var(--accent); }
+  .scene.live svg { display: none; }
+  .scene motion-canvas-player { position: absolute; inset: 0; margin: auto; height: 100%; aspect-ratio: 16 / 10; pointer-events: none; }
+  .cover h2 { margin: 6px 0 4px; font-size: 21px; font-weight: 650; letter-spacing: -.01em; }
+  .cover p { margin: 0 auto 16px; max-width: 420px; font-size: 14px; color: var(--muted); }
   .cover .btn { margin: 0 auto; }
 
   .statusbar {
     display: flex; align-items: center; gap: 12px;
-    padding: 9px 14px;
+    height: 44px; padding: 0 14px;
     border-top: 1px solid var(--border);
     font-size: 13px;
     color: var(--muted);
@@ -277,10 +311,14 @@
     display: inline-flex; align-items: center; gap: 6px;
     font-weight: 600; white-space: nowrap;
   }
-  .mode[data-control="true"] { color: var(--warn); }
+  .mode { font-weight: 500; }
+  .mode[data-control="true"] { color: var(--warn); font-weight: 600; }
+  .take { display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--border); color: var(--text); font-weight: 600; white-space: nowrap; }
+  .statusbar .switch { width: 38px; height: 22px; padding: 2px; }
+  .statusbar .switch::after { width: 18px; height: 18px; }
+  .statusbar .switch[aria-checked="true"]::after { transform: translateX(16px); }
 
   /* ---------- Side panel ---------- */
-  aside { display: flex; flex-direction: column; gap: 14px; }
   .panel { padding: 16px; }
   .panel h3 {
     margin: 0 0 12px;
@@ -331,43 +369,24 @@
   .btn.small { height: 32px; font-size: 13px; padding: 0 10px; }
   .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 
-  .shortcuts {
-    display: flex; flex-direction: column; gap: 6px;
-    max-height: 292px; overflow-y: auto;
-    margin: 0 -6px; padding: 2px 6px;
-  }
-  .shortcut {
-    display: flex; align-items: center;
-    border-radius: 11px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    flex: none;
-  }
-  .shortcut:hover, .shortcut:focus-within { border-color: var(--accent); background: var(--accent-soft); }
-  .shortcut .open {
-    flex: 1; min-width: 0;
-    border: 0; background: none;
-    padding: 8px 4px 8px 12px;
-    text-align: left;
-    border-radius: 11px;
-  }
-  .shortcut .name, .shortcut .host {
-    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .shortcut .name { font-weight: 600; font-size: 14px; line-height: 1.3; }
+  .shortcuts { display: flex; flex-direction: column; gap: 8px; }
+  .shortcut { padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border); }
+  .shortcut .top { display: flex; align-items: center; gap: 8px; }
+  .shortcut .about { flex: 1; min-width: 0; }
+  .shortcut .name, .shortcut .host, .shortcut .state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shortcut .name { font-weight: 600; font-size: 14px; line-height: 1.35; }
   .shortcut .host { font-size: 12px; color: var(--muted); }
-  .shortcut .mini {
-    width: 28px; height: 28px; flex: none;
-    border: 0; border-radius: 8px; background: none;
-    display: grid; place-items: center;
-    color: var(--muted);
-    opacity: 0;
-  }
-  .shortcut .mini:last-child { margin-right: 6px; }
-  .shortcut:hover .mini, .shortcut:focus-within .mini { opacity: 1; }
-  .shortcut .mini:hover { background: var(--surface); color: var(--text); }
-  .shortcut .mini.del:hover { color: var(--bad); }
-  @media (hover: none) { .shortcut .mini { opacity: 1; } }
+  .shortcut .state { margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .shortcut .state.ok { color: var(--ok); }
+  .shortcut .state.warn { color: var(--warn); }
+  .shortcut .dots { width: 28px; height: 28px; flex: none; border: 0; border-radius: 8px; background: none; display: grid; place-items: center; color: var(--muted); }
+  .shortcut .dots:hover { background: var(--surface-2); color: var(--text); }
+  .shortcut .more { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border); }
+  .shortcut .more .bad { color: var(--bad); }
+  .boxes section.editing h3 { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+  .boxes .intro { margin: -6px 0 12px; }
+  /* Adding or editing takes the place of the list, one thing at a time. */
+  .boxes section.editing .shortcuts, .boxes section.editing .intro, .boxes section.editing .add-big { display: none; }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
   .btn.add-big {
@@ -391,7 +410,6 @@
     box-shadow: 0 14px 26px -10px rgba(109, 74, 255, .95), inset 0 1px 0 rgba(255, 255, 255, .28);
   }
   .btn.add-big:active:not(:disabled) { transform: translateY(0); filter: brightness(.97); }
-  .shortcuts:has(.empty) + .btn.add-big { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { .btn.add-big { transition: none; } }
 
   .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; justify-content: center; }
@@ -402,14 +420,22 @@
   a.text-btn { text-decoration: none; }
   .text-btn:hover:not(:disabled) { text-decoration: underline; }
 
-  .shortcut-form { display: none; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .shortcut-form { display: none; flex-direction: column; gap: 6px; }
+  .shortcut-form .field { margin-top: 6px; font-size: 13px; font-weight: 600; }
+  .shortcut-form .text-btn { align-self: flex-start; }
+  .shortcut-form fieldset { margin: 6px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+  .shortcut-form legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
   .shortcut-form.open { display: flex; }
   .shortcut-form input {
     width: 100%; height: 34px; padding: 0 10px;
     border-radius: 9px; border: 1px solid var(--border-strong);
     background: var(--surface-2); font-size: 13px;
   }
-  .shortcut-form .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .shortcut-form .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+  /* Says what to do next when a sandbox needs you. */
+  .signin { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; font-weight: 600; border-bottom: 1px solid var(--border); }
+  .signin span { flex: 1; }
 
   .foot { font-size: 12px; color: var(--muted); padding: 0 4px; }
   .foot code {
@@ -424,13 +450,13 @@
   }
   .badge.ok { background: var(--ok-soft); color: var(--ok); }
   .badge.warn { background: var(--warn-soft); color: var(--warn); }
-  .shortcut.current { border-color: var(--accent); }
+  .shortcut.current { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
   .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
-  .check input { width: auto; height: auto; margin: 3px 0 0; }
+  .check input { width: auto !important; height: auto !important; margin: 3px 0 0; flex: none; }
+  .check b { color: var(--text); font-weight: 600; }
   .check[hidden] { display: none; }
 
   /* ---------- Prompt box ---------- */
-  .main-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .chat { padding: 14px 16px 16px; }
   .chat[data-busy="true"] { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent); }
   .chat { transition: border-color .3s, box-shadow .3s; }
@@ -438,7 +464,7 @@
   #chatSend:hover:not(:disabled) { filter: brightness(1.08); translate: 0 -1px; }
   @media (prefers-reduced-motion: reduce) {
     .chat, #chatSend { transition: none; }
-    .msg.fresh, .msg.step[data-state="running"]::before { animation: none; }
+    .msg.fresh, .msg.step[data-state="running"]::before, .mark[data-state="running"]::before { animation: none; }
   }
   .chat.drop { border-color: var(--accent); background: var(--accent-soft); }
   .chat-head { display: flex; align-items: center; gap: 12px; min-height: 24px; }
@@ -452,9 +478,14 @@
   .chat-status[data-tone="warn"] { color: var(--warn); }
   .log {
     display: flex; flex-direction: column; gap: 8px;
-    max-height: 420px; overflow-y: auto; margin: 10px 0 12px; padding: 2px;
+    flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin: 12px -6px 4px; padding: 2px 6px; scrollbar-width: thin;
   }
-  .log:empty { display: none; }
+  .chat:has(#chatForm[hidden]) .log:empty { display: none; }
+  .log:empty::before {
+    content: "Pick a check below, or tell Claude what to test."; margin: auto; max-width: 220px;
+    text-align: center; font-size: 14px; color: var(--muted);
+  }
+  @media (max-width: 1040px) { .log { max-height: 420px; } }
   .msg { max-width: 85%; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user {
     align-self: flex-end; padding: 8px 13px;
@@ -465,36 +496,57 @@
   .msg.note { font-size: 13px; color: var(--muted); }
   .msg.note.bad { color: var(--bad); }
   .msg.step { position: relative; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-  .msg.step::before {
+  .msg.step::before, .mark::before {
     content: "\2713"; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 18px; height: 18px;
     border-radius: 50%; background: var(--ok-soft); color: var(--ok); font-size: 11px; font-weight: 700; line-height: 1;
   }
-  /* A line joins each step to the one before it. */
-  .msg.step + .msg.step::after { content: ""; position: absolute; left: 8px; bottom: calc(50% + 9px); width: 2px; height: 12px; background: var(--border); }
   .msg.step[data-state="running"] { color: var(--text); }
-  .msg.step[data-state="running"]::before {
+  .msg.step[data-state="running"]::before, .mark[data-state="running"]::before {
     content: ""; background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent);
     animation: spin .8s linear infinite;
   }
-  .msg.step[data-state="failed"]::before { content: "!"; background: var(--bad-soft); color: var(--bad); }
-  .msg.step[data-state="stopped"]::before { content: ""; background: var(--border-strong); box-shadow: inset 0 0 0 5px var(--surface-2); }
+  .msg.step[data-state="failed"]::before, .mark[data-state="failed"]::before { content: "!"; background: var(--bad-soft); color: var(--bad); }
+  .msg.step[data-state="stopped"]::before, .mark[data-state="stopped"]::before { content: ""; background: var(--border-strong); box-shadow: inset 0 0 0 5px var(--surface-2); }
+  /* Steps in a row fold into one line; a click shows them all. */
+  .log .steps { align-self: stretch; max-width: none; flex: none; white-space: normal; }
+  .steps summary {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px;
+    font-size: 13px; color: var(--muted); cursor: pointer; list-style: none;
+  }
+  .steps summary::-webkit-details-marker { display: none; }
+  .steps summary:hover { border-color: var(--border-strong); color: var(--text); }
+  .steps summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .steps .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .steps .count { flex: none; font-variant-numeric: tabular-nums; }
+  .steps .failed { flex: none; color: var(--bad); font-weight: 500; }
+  .steps .chev { flex: none; transition: rotate .15s; }
+  .steps[open] .chev { rotate: 180deg; }
+  .steps .list {
+    display: flex; flex-direction: column; margin-top: 6px; max-height: 300px; overflow-y: auto; scrollbar-width: thin;
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .steps .list > div { max-width: none; padding: 8px 12px; font-size: 13px; }
+  .steps .list > div + div { border-top: 1px solid var(--border); }
+  @media (prefers-reduced-motion: reduce) { .steps .chev { transition: none; } }
   .msg.fresh { animation: rise .28s ease-out; }
   @keyframes spin { to { rotate: 1turn; } }
   @keyframes rise { from { opacity: 0; translate: 0 8px; } }
 
   /* Live meters: dark in both themes, like a status line. */
   .meters {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; padding: 9px 14px;
+    display: grid; grid-template-columns: auto auto auto 1fr; align-items: center; gap: 5px 10px; margin-top: 10px; padding: 11px 14px;
     border-radius: 12px; border: 1px solid #2c2a40; background: linear-gradient(100deg, #1b1730, #11101b 55%);
     color: #a9a6c0; font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .meters canvas { display: block; flex: none; }
-  .meter, .meters .model { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .meters .model { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+  .meter { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; white-space: nowrap; }
+  .meter .reset { text-align: right; }
   .meters .model { color: #efedf9; font-weight: 600; }
   .meter .name { color: #a5adff; }
   .meter .pct { min-width: 4ch; text-align: right; font-weight: 600; }
   .meter .reset:empty { display: none; }
-  @media (max-width: 480px) { .chat-head { flex-wrap: wrap; } .meters { font-size: 11.5px; } .meter { gap: 6px; } }
+  @media (max-width: 480px) { .chat-head { flex-wrap: wrap; } .meters { font-size: 11.5px; } }
   .msg .pics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .msg .pics:last-child { margin-bottom: 0; }
   .msg .pics img { max-width: 180px; max-height: 120px; border-radius: 8px; display: block; }
@@ -512,7 +564,7 @@
     background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px;
   }
   .chat textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
-  .chat-who { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .chat-who { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
   .accounts { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 12px; }
   .account { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 11px; padding-right: 12px; }
   .account.current { border-color: var(--accent); }
@@ -524,7 +576,8 @@
   .connect { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
   .connect p { flex: 1; min-width: 240px; margin: 0; font-size: 14px; color: var(--muted); }
   .saved { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
-  .saved .label { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+  .saved .label { width: 100%; font-size: 12.5px; color: var(--muted); }
+  .saved .text-btn { padding: 4px 6px; }
   .chip { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); }
   .chip:hover, .chip:focus-within { border-color: var(--accent); background: var(--accent-soft); }
   .chip button { border: 0; background: none; font-size: 13px; }
@@ -535,10 +588,13 @@
   .prompt-form input { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--surface-2); font-size: 14px; }
   .prompt-form textarea { margin-top: 0; min-height: 130px; max-height: 340px; resize: vertical; }
   .prompt-form .actions { display: flex; align-items: center; gap: 8px; }
-  .msg.user .keep { display: block; margin: 4px 0 0 auto; font-size: 12px; opacity: 0; }
+  .msg.user { position: relative; }
+  .msg.user .keep { position: absolute; right: 6px; bottom: 6px; padding: 3px 9px; border-radius: 8px; background: var(--surface); box-shadow: 0 2px 8px rgba(23, 21, 42, .16); font-size: 12px; opacity: 0; transition: opacity .15s; }
   .msg.user:hover .keep, .msg.user .keep:focus-visible { opacity: 1; }
   @media (hover: none) { .msg.user .keep { opacity: 1; } }
-  .bugs { padding: 14px 16px 16px; }
+  /* One size however many bugs there are, or how many details are open: the list scrolls. */
+  .bugs { padding: 14px 16px 16px; height: 440px; }
+  .bugs:not([hidden]) { display: flex; flex-direction: column; }
   .bug { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
   .bug:first-child { border-top: 0; }
   .bug > input { margin-top: 4px; }
@@ -549,10 +605,40 @@
   .bug dt { color: var(--muted); }
   .bug dd { margin: 0 0 6px; white-space: pre-wrap; }
   .bug summary { font-size: 13px; color: var(--accent); cursor: pointer; margin-top: 4px; }
-  .bug .side { flex: none; width: 150px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 12.5px; }
-  .bug .side img { display: block; max-width: 150px; max-height: 95px; border-radius: 8px; border: 1px solid var(--border); }
-  .bug .side label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .bug-list { margin: 6px 0 4px; }
+  .bug .shots { flex: none; display: flex; gap: 12px; }
+  .bug .shot { width: 150px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .bug .shot b { font-weight: 600; color: var(--muted); }
+  .bug .shot a, .bug .none { display: block; width: 150px; height: 95px; }
+  .bug .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top left; border-radius: 8px; border: 1px solid var(--border); }
+  .bug .none { display: grid; place-items: center; padding: 8px; text-align: center; border-radius: 8px; border: 1px dashed var(--border-strong); background: var(--surface-2); color: var(--muted); }
+  .bug .shot label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  @media (max-width: 760px) { .bug { flex-wrap: wrap; } .bug .about { flex-basis: calc(100% - 40px); } .bug .shots { margin-left: 28px; } .bug .shot, .bug .shot a, .bug .none { width: 124px; } }
+  .sheet { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+  .sheet h3 { margin: 18px 0 8px; font-size: 14px; }
+  .sheet label.field { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 600; }
+  .sheet input[type="text"], .sheet input[type="number"], .sheet select {
+    width: 100%; min-width: 0; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface-2);
+  }
+  .sheet .line { display: flex; gap: 8px; } .sheet .line .btn { flex: none; }
+  .sheet .hint { margin: 6px 0 0; }
+  .sheet .map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px 12px; align-items: center; font-size: 13px; margin-top: 8px; }
+  .sheet .again { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sheet .problem { margin: 10px 0 0; font-size: 13px; color: var(--bad); }
+  .sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .sheet .on { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  .sheet .actions { margin-top: 18px; }
+  .bug .side { flex: none; width: 96px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 12.5px; }
+  .bug-tabs { flex: none; display: flex; gap: 6px; margin-top: 10px; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+  .bug-tabs button {
+    flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .bug-tabs button:hover { border-color: var(--border-strong); color: var(--text); }
+  .bug-tabs button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .bug-list .empty { margin: 0; padding: 48px 0; text-align: center; font-size: 14px; color: var(--muted); }
+  .bug-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 6px -6px 4px 0; padding-right: 6px; }
+  .bug-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .chat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 
   /* ---------- Dialog and toast ---------- */
@@ -593,15 +679,75 @@
     </div>
     <div class="brand">
       <h1>Shadow Browser</h1>
-      <p>Claude's hidden browser, running out of sight</p>
     </div>
     <div class="spacer"></div>
     <div class="pill" id="pill" data-tone="" role="status"><span class="dot"></span><span id="pillText">Checking</span></div>
+    <details class="menu boxes" id="boxesMenu">
+      <summary><span class="name" id="boxName">Sandboxes</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="drop">
+      <section class="panel">
+        <h3 id="boxesTitle">Sandboxes</h3>
+        <p class="hint intro">A sandbox is a site you test, with its own saved login. Each tab can show a different one.</p>
+        <div class="shortcuts" id="shortcuts"></div>
+        <button class="btn block add-big" id="addShortcut" type="button">
+          <span class="plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          Add a sandbox
+        </button>
+        <form class="shortcut-form" id="shortcutForm" autocomplete="off">
+          <label class="field" for="shortcutName">Name</label>
+          <input id="shortcutName" type="text" maxlength="60" placeholder="For example Staging">
+          <label class="field" for="shortcutUrl">Link</label>
+          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="https://...">
+          <label class="field" for="shortcutOriginal">Original link (optional)</label>
+          <input id="shortcutOriginal" type="text" inputmode="url" spellcheck="false" placeholder="The site this one copies">
+          <p class="hint" style="margin:0">Claude compares bugs with it, and only looks there. Sign in to it yourself, best as a read-only user.</p>
+          <button class="text-btn" id="saveCurrent" type="button">Use the page that is open now</button>
+          <fieldset id="sameLoginRow">
+            <legend>Login</legend>
+            <label class="check"><input type="radio" name="login" id="ownLogin" checked><span><b>Its own login.</b> You sign in once.</span></label>
+            <label class="check"><input type="radio" name="login" id="sameLogin"><span><b>Same login as <span id="sameLoginName">now</span>.</b> For another page of the same site.</span></label>
+          </fieldset>
+          <div class="actions">
+            <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
+            <button class="btn small primary" type="submit" id="shortcutSave">Add and open</button>
+          </div>
+        </form>
+      </section>
+      </div>
+    </details>
+    <details class="menu plain gear">
+      <summary aria-label="Power and settings" title="Power and settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></summary>
+      <div class="drop">
+      <section class="panel">
+        <h3>Power</h3>
+        <div class="row">
+          <button class="btn" id="start">Start</button>
+          <button class="btn" id="stop">Stop</button>
+          <button class="btn" id="restart">Restart</button>
+        </div>
+        <p class="hint">Saved logins are kept.</p>
+      </section>
+      <section class="panel">
+        <button class="text-btn" id="pairToggle" type="button" aria-expanded="false" aria-controls="pairBox">Connect the website</button>
+        <div id="pairBox" hidden>
+          <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
+          <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
+        </div>
+        <div id="pairedSites"></div>
+        <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
+      </section>
+      <section class="panel">
+        <h3>Reset</h3>
+        <button class="btn danger block" id="wipe">Wipe all saved logins</button>
+        <p class="hint">Signs out every sandbox.</p>
+      </section>
+        <section class="panel"><p class="foot" style="margin:0;padding:0">Runs only on this Mac. Nothing here is reachable from your network.</p></section>
+      </div>
+    </details>
   </header>
 
   <div class="layout">
 
-    <div class="main-col">
     <main class="card window">
       <div class="tabs" id="tabs" hidden></div>
       <form class="toolbar" id="addressForm" autocomplete="off">
@@ -621,23 +767,28 @@
         </label>
       </form>
 
+      <div class="signin" id="signin" role="status" hidden>
+        <span id="signinText"></span>
+        <button class="btn small primary" id="signinGo" type="button">Sign in</button>
+      </div>
+
       <div class="screen" id="screen">
         <iframe id="view" title="Live view of the hidden browser" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
         <div class="cover" id="cover">
-          <div>
-            <div class="eye" aria-hidden="true">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#b9a8ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
-            </div>
+          <div class="scene" id="scene" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+          </div>
             <h2 id="coverTitle">Checking the hidden browser</h2>
             <p id="coverText">One moment.</p>
             <button class="btn primary" id="coverStart" hidden>Start hidden browser</button>
-          </div>
         </div>
       </div>
 
       <div class="statusbar">
         <span class="title" id="pageTitle"></span>
         <span class="mode" id="mode" data-control="false">Watching only</span>
+        <span class="take"><span id="takeLabel">Take over</span><button class="switch" id="take" type="button" role="switch" aria-checked="false" aria-labelledby="takeLabel" aria-describedby="takeHint"></button></span>
+        <span class="sr" id="takeHint"></span>
       </div>
     </main>
 
@@ -645,10 +796,15 @@
       <div class="chat-head">
         <h3>Ask Claude</h3>
         <span class="chat-status" id="chatStatus" role="status"></span>
-        <button class="text-btn" id="sessionsOpen" type="button" aria-expanded="false">Continue a session</button>
-        <button class="text-btn" id="accountsOpen" type="button" aria-expanded="false">Accounts</button>
-        <button class="text-btn" id="chatOff" type="button" hidden>Disconnect</button>
         <button class="text-btn" id="chatNew" type="button">New chat</button>
+        <details class="menu plain" id="chatMenu">
+          <summary aria-label="More for Claude" title="More"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+          <div class="drop">
+            <button class="text-btn" id="sessionsOpen" type="button" aria-expanded="false">Continue a session</button>
+            <button class="text-btn" id="accountsOpen" type="button" aria-expanded="false">Accounts</button>
+            <button class="text-btn" id="chatOff" type="button" hidden>Disconnect</button>
+          </div>
+        </details>
       </div>
       <p class="chat-who" id="chatWho" hidden></p>
       <div class="meters" id="meters" role="group" aria-label="Claude usage" hidden>
@@ -675,10 +831,10 @@
       </form>
       <form id="chatForm" hidden>
         <div class="thumbs" id="chatThumbs"></div>
-        <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do in the hidden browser. You can paste or drop images here."></textarea>
+        <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do"></textarea>
         <div class="chat-bar">
-          <button class="btn small" id="chatAttach" type="button">Attach image</button>
-          <button class="btn small" id="chatView" type="button">Attach current view</button>
+          <button class="btn small" id="chatAttach" type="button" title="You can also paste or drop images">Add image</button>
+          <button class="btn small" id="chatView" type="button" title="Attach a picture of the page on screen">Add view</button>
           <input id="chatFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <span class="spacer"></span>
           <button class="btn small" id="chatContinue" type="button" hidden>Continue</button>
@@ -694,75 +850,17 @@
         <span class="chat-status" id="bugStatus" role="status"></span>
         <a class="text-btn" id="bugSheet" target="_blank" rel="noopener noreferrer" hidden>Open sheet</a>
         <a class="text-btn" id="bugFolder" target="_blank" rel="noopener noreferrer" hidden>Open folder</a>
+        <button class="text-btn" id="sheetChange" type="button">Choose sheet</button>
         <button class="text-btn" id="bugClear" type="button">Clear uploaded</button>
       </div>
-      <div class="bug-list" id="bugList"></div>
+      <div class="bug-tabs" id="bugTabs" role="group" aria-label="Show bugs from"></div>
+      <div class="bug-list" id="bugList" tabindex="0" role="region" aria-label="List of bugs"></div>
       <div class="chat-bar">
-        <p class="hint" style="flex:1;margin:0">Look at each screenshot first: it can show names or account numbers. Untick what should not be uploaded.</p>
+        <p class="hint" style="flex:1;margin:0"><span id="bugWhere"></span>Look at each screenshot first: it can show names or account numbers. Untick what should not be uploaded.</p>
         <button class="btn small primary" id="bugUpload" type="button">Upload</button>
       </div>
     </section>
-    </div>
 
-    <aside>
-      <section class="card panel">
-        <h3>Control</h3>
-        <div class="switch-row">
-          <span class="label" id="takeLabel">Take over</span>
-          <button class="switch" id="take" role="switch" aria-checked="false" aria-labelledby="takeLabel"></button>
-        </div>
-        <p class="hint" id="takeHint">Off: you only watch, so a stray click can't disturb Claude.</p>
-      </section>
-
-      <section class="card panel">
-        <h3>Sandboxes</h3>
-        <div class="shortcuts" id="shortcuts"></div>
-        <button class="btn block add-big" id="addShortcut" type="button">
-          <span class="plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-          Add a sandbox
-        </button>
-        <div class="links">
-          <button class="text-btn" id="saveCurrent" type="button">Save current page</button>
-        </div>
-        <form class="shortcut-form" id="shortcutForm" autocomplete="off">
-          <input id="shortcutName" type="text" maxlength="60" placeholder="Name, for example Sandbox_2" aria-label="Sandbox name">
-          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="Sandbox link, https://..." aria-label="Sandbox link">
-          <label class="check" id="sameLoginRow"><input id="sameLogin" type="checkbox"><span>Use the login that is open now. Leave this off to give it its own.</span></label>
-          <div class="actions">
-            <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
-            <button class="btn small primary" type="submit" id="shortcutSave">Save</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card panel">
-        <h3>Power</h3>
-        <div class="row">
-          <button class="btn" id="start">Start</button>
-          <button class="btn" id="stop">Stop</button>
-          <button class="btn" id="restart">Restart</button>
-        </div>
-        <p class="hint">Stop it when you're not testing. Saved logins are kept.</p>
-      </section>
-
-      <section class="card panel">
-        <h3>Reset</h3>
-        <button class="btn danger block" id="wipe">Wipe all saved logins</button>
-        <p class="hint">Signs out every sandbox and starts fresh. To wipe just one, use the key button next to it.</p>
-      </section>
-
-      <section class="card panel">
-        <button class="text-btn" id="pairToggle" type="button" aria-expanded="false" aria-controls="pairBox">Connect the website</button>
-        <div id="pairBox" hidden>
-          <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
-          <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
-        </div>
-        <div id="pairedSites"></div>
-        <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
-      </section>
-
-      <p class="foot">Runs only on this Mac. Nothing here is reachable from your network.</p>
-    </aside>
   </div>
 </div>
 
@@ -785,16 +883,52 @@
 </dialog>
 
 <dialog id="wipeOneDialog">
-  <h2>Wipe this login?</h2>
+  <h2>Sign out of this sandbox?</h2>
   <p id="wipeOneText"></p>
   <div class="actions">
     <button class="btn" id="wipeOneCancel">Cancel</button>
-    <button class="btn solid-danger" id="wipeOneConfirm">Wipe this login</button>
+    <button class="btn solid-danger" id="wipeOneConfirm">Sign out</button>
   </div>
+</dialog>
+
+<dialog id="sheetDialog" class="sheet" aria-labelledby="sheetTitle">
+  <h2 id="sheetTitle">Where should bugs go?</h2>
+  <div id="sheetPick">
+    <div id="sheetAgain" hidden><h3>Used before</h3><div class="again" id="sheetRecent"></div></div>
+    <h3>Use my own sheet</h3>
+    <form id="sheetLook" class="line"><input id="sheetLink" type="text" inputmode="url" spellcheck="false" autocomplete="off" aria-label="Google Sheets link" placeholder="https://docs.google.com/spreadsheets/d/..."><button class="btn small" type="submit">Check</button></form>
+    <div id="sheetFound" hidden>
+      <label class="field" for="sheetTab">Tab</label><select id="sheetTab"></select>
+      <p class="hint" id="sheetSays"></p>
+      <div class="map" id="sheetMap"></div>
+      <div class="actions"><button class="btn small primary" id="sheetUse" type="button">Use this sheet</button></div>
+    </div>
+    <h3>Make a new sheet</h3>
+    <form id="sheetNew" class="line"><input id="sheetName" type="text" maxlength="100" autocomplete="off" aria-label="Name of the new sheet" value="Shadow Browser bugs"><button class="btn small" type="submit">Create</button></form>
+    <p class="hint">It is made in your Google Drive, private to you.</p>
+  </div>
+  <form id="imageForm">
+    <h3>Screenshots in Google Drive</h3>
+    <label class="on"><input type="checkbox" id="imagesOn"> Upload screenshots to Drive</label>
+    <div id="imageMore">
+      <label class="field" for="imageFolder">Folder link (empty: a private folder made for you)</label>
+      <input id="imageFolder" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://drive.google.com/drive/folders/...">
+      <div class="two">
+        <div><label class="field" for="nameRl">Name of the RL image</label><input id="nameRl" type="text" maxlength="80" spellcheck="false" autocomplete="off"></div>
+        <div><label class="field" for="nameOriginal">Name of the original image</label><input id="nameOriginal" type="text" maxlength="80" spellcheck="false" autocomplete="off"></div>
+      </div>
+      <label class="field" for="nameNext">Next number</label><input id="nameNext" type="number" min="1" step="1">
+      <p class="hint">{n} is the number and goes up by one for each bug. You can also use {title}, {date} and {sandbox}. <b id="nameShows"></b></p>
+    </div>
+    <div class="actions"><button class="btn small primary" id="imageSave" type="submit">Save image settings</button></div>
+  </form>
+  <p class="problem" id="sheetProblem" role="alert" hidden></p>
+  <div class="actions"><button class="btn small" id="sheetClose" type="button">Close</button></div>
 </dialog>
 
 <div class="toast" id="toast" role="alert"></div>
 
+<script type="module" src="/motion/player.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -828,15 +962,28 @@
     pairToggle: $('pairToggle'), pairBox: $('pairBox'), pairCode: $('pairCode'), pairedSites: $('pairedSites'), unpairAll: $('unpairAll'),
   };
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let takeOver = false;
   let busy = '';        // label shown while a power action runs
   let last = null;      // last status from the helper
   let viewLoaded = false;
 
+  // The sandbox this tab shows. It is kept in the address, so a duplicated tab
+  // starts on the same one and can then be switched without changing this tab.
+  const query = new URLSearchParams(location.search);
+  let boxId = query.get('box') || '';
+  const openAtOnce = query.has('open');
+  const api = (path) => '/api/' + path + (boxId ? '?box=' + encodeURIComponent(boxId) : '');
+
+  function showBox(id) {
+    boxId = id;
+    history.replaceState(null, '', id ? '/?box=' + encodeURIComponent(id) : '/');
+  }
+
   // ---------- Talking to the helper ----------
 
   async function post(action, body = {}) {
-    const res = await fetch('/api/' + action, {
+    const res = await fetch(api(action), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -879,7 +1026,9 @@
     return `http://${location.hostname}:${(last && last.viewPort) || 6080}/vnc.html?${params}`;
   }
 
+  let viewPort = 0;
   function loadView() {
+    viewPort = last && last.viewPort;
     els.view.src = viewUrl();
     viewLoaded = true;
   }
@@ -907,6 +1056,41 @@
     return last.state;
   }
 
+  // The Motion Canvas eye: awake when the browser runs, asleep when it is off.
+  // It is taken out of the page when not in view, so it costs nothing then.
+  let sceneShown = '';
+  function showScene(on, awake) {
+    const want = on && !calm.matches && customElements.get('motion-canvas-player') ? (awake ? 'awake' : 'asleep') : '';
+    if (want === sceneShown) return;
+    sceneShown = want;
+    const scene = $('scene');
+    scene.querySelector('motion-canvas-player')?.remove();
+    scene.classList.toggle('live', !!want);
+    if (!want) return;
+    const player = document.createElement('motion-canvas-player');
+    player.setAttribute('auto', 'true');
+    player.setAttribute('variables', JSON.stringify({ awake: awake ? 1 : 0 }));
+    player.setAttribute('src', new URL('/motion/eye.js', location.href).href);
+    scene.append(player);
+  }
+  customElements.whenDefined('motion-canvas-player').then(() => render());
+
+  // Menus close on a click elsewhere, on Escape, and after a choice in the chat menu.
+  document.addEventListener('click', (e) => {
+    for (const menu of document.querySelectorAll('.menu[open]')) {
+      if (!e.composedPath().includes(menu) && !e.target.closest('dialog')) menu.open = false;
+    }
+  });
+  window.addEventListener('blur', () => { // a click in the live view
+    // The view also takes focus by itself when it connects: leave menus open then.
+    if (document.activeElement === els.view && els.screen.matches(':hover')) for (const menu of document.querySelectorAll('.menu[open]')) menu.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    const menu = e.key === 'Escape' && !document.querySelector('dialog[open]') && document.querySelector('.menu[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  $('chatMenu').querySelector('.drop').addEventListener('click', () => { $('chatMenu').open = false; });
+
   function render() {
     const key = currentKey();
     const s = STATES[key];
@@ -918,9 +1102,14 @@
     els.pillText.textContent = busyText || s.pill;
 
     // Live view or cover
+    // An empty page would be a big white box, so the eye keeps you company instead.
+    const blank = ready && !takeOver && chatState === 'idle' && /^(about:blank|chrome:\/\/new-?tab)/.test(last.url || '');
     if (ready) {
-      if (!viewLoaded) loadView();
-      els.cover.hidden = true;
+      if (!viewLoaded || viewPort !== last.viewPort) loadView();
+      els.cover.hidden = !blank;
+      els.coverTitle.textContent = 'Ready when you are';
+      els.coverText.textContent = 'Paste a link above, or ask Claude to open a page.';
+      els.coverStart.hidden = true;
     } else {
       unloadView();
       els.cover.hidden = false;
@@ -928,6 +1117,8 @@
       els.coverText.textContent = busy ? 'This takes a few seconds.' : s.text;
       els.coverStart.hidden = busy || !s.start;
     }
+
+    showScene(!els.cover.hidden, ready || !!busy || key === 'starting');
 
     // Address bar follows the hidden browser unless you are typing in it
     if (document.activeElement !== els.url) {
@@ -941,8 +1132,11 @@
     els.addShortcut.disabled = !last;
     renderChat();
     els.saveCurrent.disabled = !ready || !/^https?:/.test(last.url);
+    els.saveCurrent.hidden = els.saveCurrent.disabled || !!editingId;
     renderShortcuts(ready);
+    renderSignIn(ready);
     renderTabs(ready);
+    renderBugs();
 
     const dockerOk = last && last.state !== 'docker-down';
     els.start.disabled = !!busy || !dockerOk || last.state === 'running';
@@ -988,12 +1182,23 @@
   }
 
   async function refresh() {
+    const asked = boxId;
+    let next = null;
     try {
-      const res = await fetch('/api/status', { cache: 'no-store' });
-      last = await res.json();
+      next = await (await fetch(api('status'), { cache: 'no-store' })).json();
     } catch {
-      last = null;
+      // Shown as "Helper offline".
     }
+    if (asked !== boxId) return; // this tab moved to another sandbox meanwhile
+    const list = (next && next.shortcuts) || [];
+    if (next && !list.some((s) => s.id === boxId)) {
+      // The first visit, or the sandbox was deleted: show the main browser,
+      // which may not belong to any sandbox in the list.
+      const id = list.find((s) => s.current)?.id || '';
+      if (id !== boxId) { showBox(id); listen(); }
+    }
+    for (const s of list) s.current = s.id === boxId;
+    last = next;
     render();
   }
 
@@ -1109,14 +1314,24 @@
     del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   };
 
+  let moreId = '';           // the sandbox whose extra actions are shown
   let shortcutsDrawn = '';   // what the list looked like last time it was drawn
   let editingId = null;      // shortcut being edited, or null when adding
   let deletingId = null;
   let wipingId = null;
 
-  // A sandbox with another login makes the hidden browser restart on that login.
-  function openSandbox(s, newTab) {
-    run('shortcut-open', { id: s.id, newTab }, s.current ? '' : `Opening ${s.name}`);
+  // Each login has its own hidden browser. Switching only changes what this tab
+  // shows: the sandbox you leave stays open, and Claude keeps working in it.
+  async function openSandbox(s, newTab) {
+    $('boxesMenu').open = false;
+    if (s.current) { run('shortcut-open', { id: s.id, newTab }); return; }
+    setTakeOver(false);
+    unloadView();
+    showBox(s.id);
+    chatState = 'idle';
+    if (last) for (const o of last.shortcuts) o.current = o.id === s.id;
+    listen();
+    await run('shortcut-open', { id: s.id, keep: true }, `Opening ${s.name}`);
   }
 
   function badge(text, tone, title) {
@@ -1137,22 +1352,14 @@
     }
   }
 
-  function miniButton(kind, label, onClick) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'mini ' + kind;
-    b.title = label;
-    b.setAttribute('aria-label', label);
-    b.innerHTML = ICONS[kind];
-    b.addEventListener('click', onClick);
-    return b;
-  }
-
   function renderShortcuts(ready) {
     const list = (last && last.shortcuts) || [];
-    const key = JSON.stringify([list, ready]);
+    const key = JSON.stringify([list, ready, busy]);
     if (key === shortcutsDrawn) return;
     shortcutsDrawn = key;
+    const name = list.find((s) => s.current)?.name;
+    $('boxName').textContent = name || 'Sandboxes';
+    document.title = name ? `${name} \u00b7 Shadow Browser` : 'Shadow Browser';
     els.shortcuts.replaceChildren();
 
     if (!list.length) {
@@ -1164,57 +1371,134 @@
     }
 
     for (const s of list) {
-      const row = document.createElement('div');
-      row.className = 'shortcut' + (s.current ? ' current' : '');
+      const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+      const action = (text, onClick, className = 'text-btn') => {
+        const b = make('button', className, text);
+        b.type = 'button';
+        b.setAttribute('aria-label', `${text}: ${s.name}`);
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      const row = make('div', 'shortcut' + (s.current ? ' current' : ''), '');
+      const about = make('div', 'about', '');
+      const twin = list.slice(0, list.indexOf(s)).find((o) => o.url === s.url);
+      const host = make('span', 'host', twin ? `Same link, ${s.shared ? 'shared' : 'own'} login` : shortHost(s.url, list.map((o) => o.url)));
+      host.title = twin ? `Same link as ${twin.name}: ${s.url}` : s.url;
+      about.append(make('span', 'name', s.name), host);
+      const login = { done: 'signed in', needed: 'needs sign-in' }[s.login] || '';
+      const state = [s.current ? 'In this tab' : s.working ? 'Claude is working' : s.open ? 'Open' : '', login].filter(Boolean).join(', ');
+      if (state) about.append(make('span', `state ${{ done: 'ok', needed: 'warn' }[s.login] || ''}`, state[0].toUpperCase() + state.slice(1)));
 
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'open';
-      open.disabled = !ready;
-      open.title = s.url;
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = s.name;
-      const host = document.createElement('span');
-      host.className = 'host';
-      host.textContent = hostOf(s.url);
-      open.append(name, host);
-      if (s.current) open.append(badge('In use', '', 'The hidden browser is using this login now'));
-      if (s.login === 'done') open.append(badge('Signed in', 'ok', 'When last seen. The site may have signed out since.'));
-      if (s.login === 'needed') open.append(badge('Needs sign-in', 'warn', 'Open it, turn on Take over and sign in.'));
-      // Cmd-click or Ctrl-click opens in a new tab, like a normal browser.
-      open.addEventListener('click', (e) => openSandbox(s, s.current && (e.metaKey || e.ctrlKey)));
+      // One button, for the one thing you would do next.
+      const signIn = s.current && s.login === 'needed';
+      const go = action(signIn ? 'Sign in' : s.current ? 'Open' : 'Switch', () => (signIn ? startSignIn() : openSandbox(s, false)), 'btn small' + (signIn ? ' primary' : ''));
+      go.disabled = !!busy || (s.current && !ready);
+      go.title = signIn ? 'You sign in yourself, in the live view' : s.current ? 'Go to its first page' : 'Shows it in this tab. Your other tabs stay as they are';
 
-      const inTab = miniButton('newtab',`Open ${s.name} in a new tab`, () => openSandbox(s, true));
-      inTab.disabled = !ready;
-      inTab.hidden = !s.current; // another login cannot share this window
+      const dots = make('button', 'dots', '');
+      dots.type = 'button';
+      dots.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+      dots.title = 'More';
+      dots.setAttribute('aria-label', `More for ${s.name}`);
+      dots.setAttribute('aria-expanded', String(moreId === s.id));
+      dots.addEventListener('click', () => { moreId = moreId === s.id ? '' : s.id; shortcutsDrawn = ''; render(); });
 
-      row.append(
-        open,
-        inTab,
-        miniButton('edit', `Edit ${s.name}`, () => openShortcutForm(s)),
-        miniButton('wipe', `Wipe the login of ${s.name}`, () => {
-          wipingId = s.id;
-          els.wipeOneText.textContent = `"${s.name}" will be signed out${s.shared ? ', and so will the other sandboxes that share its login' : ''}. Other logins are kept. This can't be undone.`;
-          els.wipeOneDialog.showModal();
-        }),
-        miniButton('del', `Delete ${s.name}`, () => {
-          deletingId = s.id;
-          els.deleteText.textContent = `"${s.name}" will be removed from this list${s.shared ? '. Its login is kept, because another sandbox uses it' : ', and its saved login deleted'}. The sandbox itself is not affected.`;
-          els.deleteDialog.showModal();
-        }),
-      );
+      const top = make('div', 'top', '');
+      top.append(about, go, dots);
+      row.append(top);
+      if (moreId === s.id) {
+        const more = make('div', 'more', '');
+        if (s.current && ready) more.append(action('Open in new tab', () => openSandbox(s, true))); // another login cannot share this window
+        if (!s.current) more.append(action('Open in a new tab', () => { $('boxesMenu').open = false; window.open(`/?box=${encodeURIComponent(s.id)}&open=1`, '_blank'); }));
+        if (!s.main) more.append(action('Use in Terminal', () => {
+          if (!confirm(`Claude Code in Terminal and the paired website will use ${s.name} from now on. The hidden browsers involved restart, and Claude stops working in them. Continue?`)) return;
+          $('boxesMenu').open = false;
+          run('shortcut-main', { id: s.id }, 'Moving the browser');
+        }));
+        more.append(
+          ...(s.current && ready && s.original ? [action('Open original', () => { $('boxesMenu').open = false; run('tab-new', { url: s.original }); })] : []),
+          action('Edit', () => openShortcutForm(s)),
+          action('Sign out', () => {
+            wipingId = s.id;
+            els.wipeOneText.textContent = `"${s.name}" will be signed out${s.shared ? ', and so will the other sandboxes that share its login' : ''}. Other logins are kept. This can't be undone.`;
+            els.wipeOneDialog.showModal();
+          }),
+          action('Delete', () => {
+            deletingId = s.id;
+            els.deleteText.textContent = `"${s.name}" will be removed from this list${s.shared ? '. Its login is kept, because another sandbox uses it' : ', and its saved login deleted'}. The site itself is not affected.`;
+            els.deleteDialog.showModal();
+          }, 'text-btn bad'),
+        );
+        row.append(more);
+      }
       els.shortcuts.append(row);
     }
   }
+
+  // Long links often start alike, so skip to where this one differs from the rest.
+  function shortHost(url, all) {
+    const host = hostOf(url);
+    if (host.length <= 32) return host;
+    let same = 0;
+    for (const other of all.map(hostOf)) {
+      let n = 0;
+      while (n < host.length && host[n] === other[n]) n++;
+      if (other !== host) same = Math.max(same, n);
+    }
+    if (same < 22) return host; // cut at the end by the page itself
+    const from = Math.min(same - 4, host.length - 20);
+    return `${host.slice(0, 9)}\u2026${host.slice(from)}`;
+  }
+
+  // ---------- Signing in to a sandbox ----------
+
+  let signingIn = '';   // the sandbox you are signing in to
+  let signedAt = 0;     // when you pressed Done: the helper needs a moment to see it
+
+  function renderSignIn(ready) {
+    const box = ((last && last.shortcuts) || []).find((s) => s.current);
+    if (!takeOver || !box || box.id !== signingIn) signingIn = '';
+    const needed = ready && box && box.login === 'needed' && chatState === 'idle' && !takeOver && Date.now() - signedAt > 8000;
+    $('signin').hidden = !(ready && signingIn) && !needed;
+    if ($('signin').hidden) return;
+    const text = signingIn ? `Sign in to ${box.name} below with your own mouse and keyboard, then press Done.` : `${box.name} needs you to sign in.`;
+    if ($('signinText').textContent !== text) $('signinText').textContent = text;
+    $('signinGo').textContent = signingIn ? 'Done' : 'Sign in';
+  }
+
+  async function startSignIn() {
+    const box = last.shortcuts.find((s) => s.current);
+    if (!box) return;
+    $('boxesMenu').open = false;
+    if (!(await run('shortcut-open', { id: box.id }))) return;
+    if (chatState === 'running') chatDo('pause');
+    signingIn = box.id;
+    setTakeOver(true);
+    render();
+  }
+
+  $('signinGo').addEventListener('click', () => {
+    if (!signingIn) { startSignIn(); return; }
+    signingIn = '';
+    signedAt = Date.now();
+    setTakeOver(false);
+    render();
+  });
 
   function openShortcutForm(shortcut, prefill) {
     editingId = shortcut ? shortcut.id : null;
     const values = shortcut || prefill || { name: '', url: '' };
     els.shortcutName.value = values.name;
     els.shortcutUrl.value = values.url;
+    $('shortcutOriginal').value = values.original || '';
     els.sameLoginRow.hidden = !!shortcut;
     els.sameLogin.checked = !!prefill; // a page saved from here is already signed in here
+    $('ownLogin').checked = !prefill;
+    $('sameLoginName').textContent = ((last && last.shortcuts) || []).find((s) => s.current)?.name || 'the browser has now';
+    $('boxesTitle').textContent = shortcut ? `Edit ${shortcut.name}` : 'Add a sandbox';
+    $('shortcutSave').textContent = shortcut ? 'Save' : 'Add and open';
+    els.saveCurrent.hidden = els.saveCurrent.disabled || !!shortcut;
+    els.shortcutForm.parentElement.classList.add('editing');
     els.shortcutForm.classList.add('open');
     els.shortcutName.focus();
     els.shortcutName.select();
@@ -1223,6 +1507,8 @@
   function closeShortcutForm() {
     editingId = null;
     els.shortcutForm.classList.remove('open');
+    els.shortcutForm.parentElement.classList.remove('editing');
+    $('boxesTitle').textContent = 'Sandboxes';
   }
 
   els.addShortcut.addEventListener('click', () => {
@@ -1236,14 +1522,15 @@
   els.shortcutCancel.addEventListener('click', closeShortcutForm);
   els.shortcutForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { name: els.shortcutName.value, url: els.shortcutUrl.value };
+    const body = { name: els.shortcutName.value, url: els.shortcutUrl.value, original: $('shortcutOriginal').value.trim() };
     const saved = editingId
       ? await run('shortcut-update', { id: editingId, ...body })
       : await run('shortcut-add', { ...body, sameLogin: els.sameLogin.checked });
-    if (saved) {
-      closeShortcutForm();
-      toast('Sandbox saved.');
-    }
+    if (!saved) return;
+    const added = !editingId && saved.shortcut;
+    closeShortcutForm();
+    if (added) openSandbox({ ...added, current: false }, false);
+    else toast('Sandbox saved.');
   });
 
   els.deleteCancel.addEventListener('click', () => els.deleteDialog.close());
@@ -1296,7 +1583,7 @@
     else if (chatState === 'paused') {
       text = takeOver ? 'Paused while you are in control' : 'Paused';
       tone = 'warn';
-    } else if (!ready) text = 'Start the hidden browser to use this';
+    } else if (!ready) text = 'Browser is off';
     else { text = 'Connected'; tone = 'ok'; }
     if (els.chatStatus.textContent !== text) els.chatStatus.textContent = text;
     els.chatStatus.dataset.tone = tone;
@@ -1341,7 +1628,6 @@
 
   let usage = {};   // as Claude last reported it: { used, window, five, week, at }
   const BLOCKS = 10;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const meters = [['ctx', 'Context used by this chat'], ['wk', 'Weekly limit used'], ['5h', '5-hour limit used']].map(([name, label]) => {
     const box = document.createElement('span');
     box.className = 'meter';
@@ -1465,6 +1751,7 @@
   let bugs = [];
   let bugLinks = {};
   let bugsUploading = false;
+  const withOriginal = new Set(); // originals to upload: none unless ticked
   let bugsDrawn = '';
   const unticked = new Set();   // bugs not to upload
   const noShot = new Set();     // bugs to upload without their screenshot
@@ -1488,26 +1775,73 @@
     return box;
   }
 
+  // Which sandbox's bugs are shown: the one in this tab, until you pick another.
+  const ALL = '*';
+  let bugTab = '';        // what you picked: a sandbox, ALL, or '' for this tab's own
+  let bugTabFor = '';     // the sandbox this tab showed when you picked it
+  let bugTabsDrawn = '';
+
+  // Bugs are kept by the sandbox's id, so a new name changes nothing. Older ones
+  // only have its name, and those of a deleted sandbox keep the name they had.
+  function bugGroup(b) {
+    const list = (last && last.shortcuts) || [];
+    return (list.find((s) => s.id === b.box) || list.find((s) => s.name === b.sandbox))?.id || `gone:${b.sandbox || 'No sandbox'}`;
+  }
+
+  function renderBugTabs() {
+    if (bugTabFor !== boxId) { bugTabFor = boxId; bugTab = ''; }
+    const groups = new Map(((last && last.shortcuts) || []).map((s) => [s.id, { name: s.name, count: 0 }]));
+    for (const b of bugs) {
+      const id = bugGroup(b);
+      if (!groups.has(id)) groups.set(id, { name: id.slice(5), count: 0 });
+      groups.get(id).count += 1;
+    }
+    const now = bugTab === ALL || groups.has(bugTab) ? bugTab : groups.has(boxId) ? boxId : ALL;
+    const all = [[ALL, { name: 'All', count: bugs.length }], ...groups];
+    const key = JSON.stringify([all, now]);
+    if (key !== bugTabsDrawn) {
+      bugTabsDrawn = key;
+      const focused = $('bugTabs').contains(document.activeElement) && document.activeElement.dataset.id;
+      $('bugTabs').replaceChildren(...all.map(([id, { name, count }]) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${name} (${count})`, title: name });
+        b.dataset.id = id;
+        b.setAttribute('aria-pressed', String(id === now));
+        b.addEventListener('click', () => { bugTab = id; els.bugList.scrollTop = 0; renderBugs(); });
+        return b;
+      }));
+      if (focused) [...$('bugTabs').children].find((b) => b.dataset.id === focused)?.focus();
+      $('bugTabs').hidden = groups.size < 2;
+    }
+    return now;
+  }
+  const bugsShown = () => { const now = renderBugTabs(); return now === ALL ? bugs : bugs.filter((b) => bugGroup(b) === now); };
+
   function renderBugs() {
-    const waiting = bugs.filter((b) => !b.uploaded);
+    const shown = bugsShown();
+    const waiting = shown.filter((b) => !b.uploaded);
     const chosen = waiting.filter((b) => !unticked.has(b.id));
+    const images = bugLinks.images || {};
+    $('sheetChange').textContent = bugLinks.sheet ? 'Change sheet' : 'Choose sheet';
+    $('sheetChange').disabled = bugsUploading || account.state !== 'on';
+    $('bugWhere').textContent = bugLinks.sheet ? `Goes to "${bugLinks.name}", tab "${bugLinks.tab}"${images.on === false ? ', without images' : ''}. ` : 'You choose the sheet before the first upload. ';
     els.bugs.hidden = !bugs.length;
     els.bugUpload.textContent = bugsUploading ? 'Uploading' : `Upload ${chosen.length} ${chosen.length === 1 ? 'bug' : 'bugs'}`;
     els.bugUpload.disabled = bugsUploading || !chosen.length || account.state !== 'on';
-    els.bugUpload.title = account.state === 'on' ? 'Adds them to the "Shadow Browser bugs" sheet in Google Drive' : 'Connect Claude first';
-    els.bugStatus.textContent = bugsUploading ? 'Uploading to Google Drive' : waiting.length ? `${waiting.length} to look over` : 'All uploaded';
+    els.bugUpload.title = account.state === 'on' ? (bugLinks.sheet ? `Adds them to "${bugLinks.name}"` : 'Choose a sheet first') : 'Connect Claude first';
+    els.bugStatus.textContent = bugsUploading ? 'Uploading to Google Drive' : waiting.length ? `${waiting.length} to look over` : shown.length ? 'All uploaded' : '';
     els.bugStatus.dataset.tone = bugsUploading ? 'busy' : waiting.length ? '' : 'ok';
-    els.bugClear.hidden = bugsUploading || waiting.length === bugs.length;
+    els.bugClear.hidden = bugsUploading || waiting.length === shown.length;
     for (const [el, url] of [[els.bugSheet, bugLinks.sheet], [els.bugFolder, bugLinks.folder]]) {
       el.hidden = !url;
       if (url) el.href = url;
     }
 
-    const key = JSON.stringify([bugs, bugsUploading, [...unticked], [...noShot]]);
+    const key = JSON.stringify([shown, bugsUploading, [...unticked], [...noShot], [...withOriginal], images.on]);
     if (key === bugsDrawn) return;
     bugsDrawn = key;
     const open = new Set([...els.bugList.querySelectorAll('details[open]')].map((d) => d.dataset.id));
-    els.bugList.replaceChildren(...[...bugs].reverse().map((b) => {
+    const at = els.bugList.scrollTop;
+    els.bugList.replaceChildren(...(shown.length ? [] : [Object.assign(document.createElement('p'), { className: 'empty', textContent: 'No bugs found in this sandbox.' })]), ...[...shown].reverse().map((b) => {
       const row = document.createElement('div');
       row.className = 'bug';
       if (!b.uploaded) row.append(tick(`Upload ${b.title}`, !unticked.has(b.id), (on) => (on ? unticked.delete(b.id) : unticked.add(b.id))));
@@ -1535,29 +1869,44 @@
       more.append(summary, list);
       about.append(title, where, more);
 
-      const side = document.createElement('div');
-      side.className = 'side';
-      if (b.shot) {
+      // The site under test next to the site it copies.
+      const shots = document.createElement('div');
+      shots.className = 'shots';
+      const shot = (name, which, has, none, on, set) => {
+        const box = document.createElement('div');
+        box.className = 'shot';
+        box.append(Object.assign(document.createElement('b'), { textContent: name }));
+        if (!has) {
+          box.append(Object.assign(document.createElement('span'), { className: 'none', textContent: none }));
+          shots.append(box);
+          return;
+        }
         const link = document.createElement('a');
-        link.href = `/api/chat/bug-image/${b.id}`;
+        link.href = `/api/chat/bug-image/${b.id}${which}`;
         link.target = '_blank';
         link.title = 'See it full size';
         const img = document.createElement('img');
         img.src = link.href;
-        img.alt = `Screenshot of ${b.title}`;
+        img.alt = `${name} screenshot of ${b.title}`;
         link.append(img);
-        side.append(link);
-        if (!b.uploaded) {
+        box.append(link);
+        if (!b.uploaded && images.on !== false) {
           const label = document.createElement('label');
-          label.append(tick(`Include the screenshot of ${b.title}`, !noShot.has(b.id), (on) => (on ? noShot.delete(b.id) : noShot.add(b.id))), 'Screenshot');
-          side.append(label);
+          label.append(tick(`Upload the ${name} screenshot of ${b.title}`, on, set), 'Upload');
+          box.append(label);
         }
-      } else {
-        side.append('No screenshot');
-      }
+        shots.append(box);
+      };
+      shot('RL', '', b.shot, 'No screenshot', !noShot.has(b.id), (on) => (on ? noShot.delete(b.id) : noShot.add(b.id)));
+      shot('Original', '-original', b.original === 'seen', b.original === 'no-access' ? 'No access to original' : 'Original not checked', withOriginal.has(b.id), (on) => (on ? withOriginal.add(b.id) : withOriginal.delete(b.id)));
+
+      const side = document.createElement('div');
+      side.className = 'side';
       if (b.uploaded) {
         side.append(badge('Uploaded', 'ok', 'In the Google Sheet'));
-        if (b.shotProblem && !b.shotLink) side.append(badge('Without screenshot', 'warn', b.shotProblem));
+        const problem = (b.shotLink ? '' : b.shotProblem) || (b.originalLink ? '' : b.originalProblem);
+        if (problem) side.append(badge('Image missing', 'warn', problem));
+        else if (b.shotLink && b.shotName) side.append(b.shotName);
       } else {
         const del = document.createElement('button');
         del.type = 'button';
@@ -1568,17 +1917,117 @@
         del.addEventListener('click', () => { if (confirm(`Delete "${b.title}" from this list?`)) chatDo('bug-delete', { id: b.id }); });
         side.append(del);
       }
-      row.append(about, side);
+      row.append(about, shots, side);
       return row;
     }));
+    els.bugList.scrollTop = at;
   }
 
   els.bugUpload.addEventListener('click', async () => {
-    const ids = bugs.filter((b) => !b.uploaded && !unticked.has(b.id)).map((b) => b.id);
-    const done = await chatDo('bugs-upload', { ids, noShot: ids.filter((id) => noShot.has(id)) });
-    if (done) toast(done.missed ? `Uploaded, but ${done.missed} without a screenshot.` : 'Uploaded to your Google Sheet.');
+    if (!bugLinks.sheet) { openSheet(); return; }
+    const ids = bugsShown().filter((b) => !b.uploaded && !unticked.has(b.id)).map((b) => b.id); // only what you can see
+    const done = await chatDo('bugs-upload', { ids, noShot: ids.filter((id) => noShot.has(id)), withOriginal: ids.filter((id) => withOriginal.has(id)) });
+    if (done) toast(done.missed ? `Uploaded, but ${done.missed} without all of their screenshots.` : 'Uploaded to your Google Sheet.');
   });
-  els.bugClear.addEventListener('click', () => chatDo('bugs-clear'));
+  // ---------- Choosing the sheet, and how images are named ----------
+
+  let sheetSeen = null;  // the sheet and tab that were checked last
+  let sheetBusy = false;
+
+  async function sheetDo(action, body, says) {
+    if (sheetBusy) return null;
+    sheetBusy = true;
+    const controls = [...$('sheetDialog').querySelectorAll('button, input, select')].filter((c) => !c.disabled && c.id !== 'sheetClose');
+    controls.forEach((c) => { c.disabled = true; });
+    $('sheetProblem').hidden = true;
+    $('sheetTitle').textContent = says;
+    try {
+      return await post('chat/' + action, body);
+    } catch (err) {
+      $('sheetProblem').textContent = err.message;
+      $('sheetProblem').hidden = false;
+      return null;
+    } finally {
+      sheetBusy = false;
+      controls.forEach((c) => { c.disabled = false; });
+      $('sheetTitle').textContent = 'Where should bugs go?';
+    }
+  }
+
+  function showNames() {
+    const n = $('nameNext').value || 1;
+    const show = (id) => $(id).value.replace(/\{n\}/g, n) + '.png';
+    $('nameShows').textContent = `Next: ${show('nameRl')} and ${show('nameOriginal')}`;
+    $('imageMore').hidden = !$('imagesOn').checked;
+  }
+
+  function openSheet() {
+    const { images = {}, recents = [], id } = bugLinks;
+    sheetSeen = null;
+    $('sheetFound').hidden = true;
+    $('sheetProblem').hidden = true;
+    $('sheetLink').value = '';
+    $('sheetAgain').hidden = !recents.length;
+    $('sheetRecent').replaceChildren(...recents.map((r) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: r.name + (r.tab ? `, ${r.tab}` : '') + (r.id === id ? ' (in use)' : '') });
+      b.addEventListener('click', () => lookAt({ link: r.id, gid: r.gid }));
+      return b;
+    }));
+    $('imagesOn').checked = images.on !== false;
+    $('imageFolder').value = images.folder ? `https://drive.google.com/drive/folders/${images.folder.id}` : '';
+    $('nameRl').value = images.rl || '';
+    $('nameOriginal').value = images.original || '';
+    $('nameNext').value = images.next || 1;
+    showNames();
+    $('sheetDialog').showModal();
+  }
+
+  async function lookAt(body) {
+    $('sheetFound').hidden = true;
+    const seen = await sheetDo('sheet-look', body, 'Checking the sheet');
+    if (!seen) return;
+    sheetSeen = seen;
+    $('sheetTab').replaceChildren(...seen.tabs.map((t) => new Option(t.title, t.gid, false, t.gid === seen.gid)));
+    $('sheetSays').textContent = seen.empty ? `This tab of "${seen.name}" is empty, so the column names are added for you.` : `"${seen.name}": check which column each detail goes in. New bugs go below the last filled row.`;
+    $('sheetMap').replaceChildren(...(seen.empty ? [] : seen.fields.flatMap(({ key, label }) => {
+      const pick = document.createElement('select');
+      pick.id = 'map-' + key;
+      pick.append(new Option('Leave out', -1), ...seen.header.map((h, i) => new Option(h, i)), new Option('Add a new column', 'new'));
+      pick.value = String(seen.columns[key]);
+      return [Object.assign(document.createElement('label'), { htmlFor: pick.id, textContent: label }), pick];
+    })));
+    $('sheetFound').hidden = false;
+    $('sheetUse').scrollIntoView({ block: 'nearest' });
+  }
+
+  function sheetChosen(links, says) {
+    bugLinks = links;
+    renderBugs();
+    $('sheetDialog').close();
+    toast(says);
+  }
+
+  $('sheetChange').addEventListener('click', openSheet);
+  $('sheetClose').addEventListener('click', () => $('sheetDialog').close());
+  $('sheetLook').addEventListener('submit', (e) => { e.preventDefault(); lookAt({ link: $('sheetLink').value }); });
+  $('sheetTab').addEventListener('change', () => lookAt({ link: sheetSeen.id, gid: Number($('sheetTab').value) }));
+  $('sheetUse').addEventListener('click', async () => {
+    const columns = Object.fromEntries(sheetSeen.empty ? [] : sheetSeen.fields.map(({ key }) => { const v = $('map-' + key).value; return [key, v === 'new' ? v : Number(v)]; }));
+    const links = await sheetDo('sheet-use', { id: sheetSeen.id, gid: sheetSeen.gid, columns }, 'Setting up the sheet');
+    if (links) sheetChosen(links, `Bugs go to "${links.name}" from now on.`);
+  });
+  $('sheetNew').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const links = await sheetDo('sheet-new', { name: $('sheetName').value }, 'Making the sheet');
+    if (links) sheetChosen(links, 'The new sheet is ready. "Open sheet" shows it.');
+  });
+  for (const id of ['imagesOn', 'nameRl', 'nameOriginal', 'nameNext']) $(id).addEventListener('input', showNames);
+  $('imageForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const links = await sheetDo('sheet-images', { on: $('imagesOn').checked, folder: $('imageFolder').value, rl: $('nameRl').value, original: $('nameOriginal').value, next: $('nameNext').value }, 'Saving');
+    if (links) { bugLinks = links; renderBugs(); toast('Image settings saved.'); }
+  });
+  els.bugClear.addEventListener('click', () => chatDo('bugs-clear', { ids: bugsShown().map((b) => b.id) }));
 
   // ---------- Saved prompts ----------
 
@@ -1772,24 +2221,86 @@
     }
   }
 
+  // Steps in a row share one line that says what Claude is doing now, or how
+  // much it did. `openSteps` keeps the ones you opened open after a reconnect.
+  const openSteps = new Set();
+
+  // "Open https://site/page" without the parts that say nothing new.
+  function stepLabel(text) {
+    const m = /^Open https?:\/\/([^/\s]+)(\/.*)?$/.exec(text);
+    if (!m) return text;
+    const ours = (last?.shortcuts || []).some((s) => URL.canParse(s.url) && new URL(s.url).host === m[1]);
+    return `Open ${ours && m[2] && m[2] !== '/' ? m[2] : m[1].replace(/^www\./, '') + (m[2] || '').replace(/^\/$/, '')}`;
+  }
+
+  function placeItem(log, item) {
+    const row = drawItem(item);
+    const old = [...log.querySelectorAll('[data-id]')].find((el) => el.dataset.id === item.id);
+    if (old) { old.replaceWith(row); return row; }
+    if (item.kind !== 'step') { log.append(row); return row; }
+    let group = log.lastElementChild;
+    if (!group || !group.matches('.steps')) {
+      group = document.createElement('details');
+      group.className = 'steps';
+      group.open = openSteps.has(item.id);
+      group.innerHTML = '<summary><span class="mark" aria-hidden="true"></span><span class="label"></span><span class="failed"></span><span class="count"></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="list"></div>';
+      group.addEventListener('toggle', () => {
+        openSteps[group.open ? 'add' : 'delete'](item.id);
+        const list = group.querySelector('.list');
+        list.scrollTop = list.scrollHeight;
+      });
+      log.append(group);
+    }
+    const list = group.querySelector('.list');
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    list.append(row);
+    if (atEnd) list.scrollTop = list.scrollHeight;
+    return row;
+  }
+
+  function paintSteps(log, working) {
+    for (const group of log.querySelectorAll('.steps')) {
+      const rows = [...group.querySelectorAll('.list > div')];
+      const count = (state) => rows.filter((r) => r.dataset.state === state).length;
+      const end = rows.at(-1);
+      const busy = working && group === log.lastElementChild;
+      const now = rows.findLast((r) => r.dataset.state === 'running') || end;
+      const pages = new Set(rows.map((r) => r.title).filter((t) => /^Open http/.test(t))).size;
+      const all = `${rows.length} steps${pages > 1 ? ` on ${pages} pages` : ''}`;
+      const set = (name, text) => { const el = group.querySelector(name); if (el.textContent !== text) el.textContent = text; };
+      set('summary .label', busy || rows.length === 1 ? now.querySelector('.label').textContent : count('stopped') ? `Stopped after ${all}` : `Did ${all}`);
+      set('summary .count', busy && rows.length > 1 ? `${rows.length} steps` : '');
+      set('summary .failed', !count('failed') ? '' : rows.length === 1 ? 'Failed' : `${count('failed')} failed`);
+      group.querySelector('.mark').dataset.state = busy ? 'running' : end.dataset.state === 'running' ? 'stopped' : end.dataset.state;
+    }
+  }
+
   function drawItem(item) {
     const el = document.createElement('div');
     el.className = `msg ${item.kind} ${item.tone || ''}`;
     el.dataset.id = item.id;
     if (item.state) el.dataset.state = item.state;
+    if (item.kind === 'step') {
+      const label = Object.assign(document.createElement('span'), { className: 'label', textContent: stepLabel(item.text) });
+      el.title = item.text;
+      el.append(label);
+      const word = { failed: 'Failed', stopped: 'Stopped' }[item.state];
+      if (word) el.append(Object.assign(document.createElement('span'), { className: item.state, textContent: word }));
+      return el;
+    }
     if (item.images && item.images.length) {
       const pics = document.createElement('div');
       pics.className = 'pics';
       for (const id of item.images) {
         const img = document.createElement('img');
-        img.src = '/api/chat/image/' + id;
+        img.src = api('chat/image/' + id);
         img.alt = 'Attached image';
         pics.append(img);
       }
       el.append(pics);
     }
     if (item.kind === 'text') richText(el, item.text);
-    else el.append(item.text + ({ failed: ' (did not work)', stopped: ' (stopped)' }[item.state] || ''));
+    else el.append(item.text);
     if (item.kind === 'user' && item.text && item.text !== 'Continue') {
       const keep = document.createElement('button');
       keep.type = 'button';
@@ -1804,39 +2315,42 @@
   function showItem(item) {
     const log = els.chatLog;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-    const old = log.querySelector(`[data-id="${item.id}"]`);
-    if (old) old.replaceWith(drawItem(item));
-    else {
-      const el = drawItem(item);
-      el.classList.add('fresh');
-      log.append(el);
-    }
+    const isNew = ![...log.querySelectorAll('[data-id]')].some((el) => el.dataset.id === item.id);
+    const el = placeItem(log, item);
+    if (isNew) el.classList.add('fresh');
+    paintSteps(log, chatState === 'running');
     if (atEnd || item.kind === 'user') log.scrollTop = log.scrollHeight;
   }
 
   changePrompts('prompts');
 
+  let events = null;
   function listen() {
-    const events = new EventSource('/api/chat/events');
+    events?.close();
+    const mine = events = new EventSource(api('chat/events'));
     events.onmessage = (e) => {
+      if (mine !== events) return;
       const msg = JSON.parse(e.data);
       chatOnline = true;
       if (msg.type === 'all') {
-        els.chatLog.replaceChildren(...msg.items.map(drawItem));
+        els.chatLog.replaceChildren();
+        for (const item of msg.items) placeItem(els.chatLog, item);
+        paintSteps(els.chatLog, msg.status === 'running');
         els.chatLog.scrollTop = els.chatLog.scrollHeight;
       }
       if (msg.type === 'item') showItem(msg.item);
-      if (msg.status) chatState = msg.status;
+      if (msg.status && msg.status !== chatState) { chatState = msg.status; paintSteps(els.chatLog, chatState === 'running'); render(); }
       if (msg.account) account = msg.account;
       if (msg.usage) usage = msg.usage;
       if (msg.type === 'bugs' || msg.account) loadBugs();
       renderChat();
     };
     events.onerror = () => {
+      if (mine !== events) return;
       chatOnline = false;
       renderChat();
       // The browser retries a dropped line by itself, but gives up after an error page.
-      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 3000);
+      if (mine.readyState === EventSource.CLOSED) setTimeout(() => { if (mine === events) listen(); }, 3000);
     };
   }
   listen();
@@ -1979,6 +2493,11 @@
   }
 
   refresh();
+  // "Open in a new tab" starts that sandbox's browser right away.
+  if (openAtOnce && boxId) {
+    showBox(boxId);
+    run('shortcut-open', { id: boxId, keep: true }, 'Opening the sandbox');
+  }
   setInterval(refresh, 2000);
 </script>
 </body>

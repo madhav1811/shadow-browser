@@ -34,7 +34,9 @@ export function splitBugs(text) {
 export async function createBugs({ dataDir, changed }) {
   const file = path.join(dataDir, 'bugs.json');
   const shotDir = path.join(dataDir, 'bugs');
-  const shotOf = (id) => path.join(shotDir, `${id}.png`);
+  // which: '' for the site under test, 'original' for the site it copies
+  const shotOf = (id, which = '') => path.join(shotDir, `${id}${which && `-${which}`}.png`);
+  const dropShots = (id) => Promise.all(['', 'original'].map((w) => rm(shotOf(id, w), { force: true })));
   let bugs = [];
   try {
     const saved = JSON.parse(await readFile(file, 'utf8'));
@@ -62,29 +64,32 @@ export async function createBugs({ dataDir, changed }) {
     shotOf,
 
     // `folders`: where Claude's screenshots may be.
-    async add(found, { sandbox, folders }) {
+    async add(found, { sandbox, box = '', folders }) {
       await mkdir(shotDir, { recursive: true, mode: 0o700 });
       const now = new Date();
       const day = new Date(now - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace('T', ' ');
       const added = [];
       for (const b of found) {
         const id = randomUUID().slice(0, 8);
-        let shot = false;
-        const name = path.basename(String(b.screenshot || ''));
-        if (/^[\w.-]+\.png$/i.test(name)) {
+        const keep = async (file, which) => {
+          const name = path.basename(String(file || ''));
+          if (!/^[\w.-]+\.png$/i.test(name)) return false;
           for (const folder of folders) {
-            if (shot) break;
-            shot = await copyFile(path.join(folder, name), shotOf(id)).then(() => true, () => false);
+            if (await copyFile(path.join(folder, name), shotOf(id, which)).then(() => true, () => false)) return true;
           }
-        }
+          return false;
+        };
+        const shot = await keep(b.screenshot);
+        // 'seen' (there is a picture), 'no-access', or '' for not checked
+        const original = b.original === 'no access' ? 'no-access' : await keep(b.originalScreenshot, 'original') ? 'seen' : '';
         added.push({
-          id, found: day, sandbox: clip(sandbox, 60), shot,
+          id, found: day, sandbox: clip(sandbox, 60), box, shot, original, originalPage: clip(b.originalPage, 1000),
           title: clip(b.title, 200), page: clip(b.page, 1000),
           steps: clip(b.steps, 3000), expected: clip(b.expected, 2000), actual: clip(b.actual, 2000),
         });
       }
       const next = [...bugs, ...added];
-      for (const old of next.slice(0, -MAX_BUGS)) await rm(shotOf(old.id), { force: true });
+      for (const old of next.slice(0, -MAX_BUGS)) await dropShots(old.id);
       await store(next.slice(-MAX_BUGS));
     },
 
@@ -93,13 +98,13 @@ export async function createBugs({ dataDir, changed }) {
     async remove(id) {
       if (!find(id)) throw userError('That bug is no longer in the list.');
       await store(bugs.filter((b) => b.id !== id));
-      await rm(shotOf(id), { force: true });
+      await dropShots(id);
     },
 
-    async clearUploaded() {
-      const gone = bugs.filter((b) => b.uploaded);
-      await store(bugs.filter((b) => !b.uploaded));
-      for (const b of gone) await rm(shotOf(b.id), { force: true });
+    async clearUploaded(ids) {
+      const gone = bugs.filter((b) => b.uploaded && ids.includes(b.id));
+      await store(bugs.filter((b) => !gone.includes(b)));
+      for (const b of gone) await dropShots(b.id);
     },
   };
 }
