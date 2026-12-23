@@ -48,6 +48,14 @@ helper on your Mac.
 3. Type the 6-digit pairing code from the control page
    (`http://localhost:6090`, click "Connect the website"). Each code works once.
 
+To send prompts from the website too, turn on **Allow prompts from this website**
+on the control page, under the connected website. It is off at first, because
+Claude can act on every site the hidden browser is signed in to. The website can
+then send, stop, continue and clear the chat, and see its text and usage. It never
+gets your email, accounts, earlier sessions, images or bug list. Turning the
+switch off, or disconnecting, closes the website's view of the chat at once; a
+prompt already running continues until you stop it.
+
 After that, one click starts the hidden browser and shows it live on the
 website. If Docker Desktop is closed, the helper opens it. If the image is
 missing, it downloads the free public image `ghcr.io/madhav1811/shadow-browser`
@@ -112,7 +120,8 @@ and stops if Claude reports paid extra usage.
 - Claude gets browser tools only: no terminal, no files, no code execution.
 - Sending a prompt turns "Take over" off. Turning it on pauses Claude; press
   Continue when you are done.
-- It works on the control page only, never from a paired website.
+- A paired website can use it only while you allow it (see "Connect from the
+  website"). Images, accounts, sessions and bugs stay on the control page.
 - The chat and its images are kept in `~/.shadow-browser` until you press "New
   chat". Claude Code also keeps its own transcript in `~/.claude`.
 

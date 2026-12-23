@@ -214,7 +214,7 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   let preparing = false;
   let connecting = '';  // '' | 'checking' | 'signing-in'
   let loginChild = null;
-  const watchers = new Set();
+  const watchers = new Map(); // each open page, and what it may see of a message
 
   // ---------- Saving and live updates ----------
 
@@ -228,8 +228,10 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   }
 
   function emit(message) {
-    const line = `data: ${JSON.stringify(message)}\n\n`;
-    for (const res of watchers) res.write(line);
+    for (const [res, seen] of watchers) {
+      const shown = seen(message);
+      if (shown) res.write(`data: ${JSON.stringify(shown)}\n\n`);
+    }
   }
   const account = () => ({ state: connecting || (chat.connected ? 'on' : 'off'), ...chat.who, id: chat.accountId, all: [{ ...chat.mac, id: '' }, ...chat.accounts] });
 
@@ -566,7 +568,7 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
             if (words) add('text', { text: words });
             if (bugs.length) {
               onBugs(bugs, [workDir, path.join(workDir, 'output')])
-                .then(() => note(bugs.length === 1 ? '1 bug was added to the list below.' : `${bugs.length} bugs were added to the list below.`))
+                .then(() => note(bugs.length === 1 ? '1 bug was added to Bugs found on the control page.' : `${bugs.length} bugs were added to Bugs found on the control page.`))
                 .catch((err) => note(`The bugs could not be added to the list: ${err.message}`, 'bad'));
             }
           }
@@ -740,10 +742,11 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
       await clearChat();
     },
 
-    watch(req, res) {
+    // `seen` changes a message for the page that gets it, or drops it with null.
+    watch(req, res, seen = (message) => message) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify(everything())}\n\n`);
-      watchers.add(res);
+      res.write(`data: ${JSON.stringify(seen(everything()))}\n\n`);
+      watchers.set(res, seen);
       lookAgain();
       lookUsage();
       const beat = setInterval(() => res.write(': still here\n\n'), 20_000);

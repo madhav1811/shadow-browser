@@ -558,9 +558,31 @@ async function pair(origin, code) {
   return token;
 }
 
+// Prompts are a permission of their own, given per website on the control page
+// and off at first: Claude can act on every site the browser is signed in to.
+async function mayPrompt(req, origin) {
+  const hash = fingerprint(bearer(req));
+  return (await loadPairings()).some((p) => p.origin === origin && p.hash === hash && p.prompts === true);
+}
+
+async function allowPrompts(origin, on) {
+  await updateConfig((config) => {
+    for (const p of config.pairings || []) if (p.origin === origin) p.prompts = on;
+  });
+  if (!on) await closeSiteFeeds();
+}
+
+// Live chat feeds open on websites, closed as soon as their permission ends.
+const siteFeeds = new Map();
+async function closeSiteFeeds() {
+  const allowed = new Set((await loadPairings()).filter((p) => p.prompts === true).map((p) => p.hash));
+  for (const [res, hash] of siteFeeds) if (!allowed.has(hash)) res.end();
+}
+
 async function unpair(req, origin) {
   const hash = fingerprint(bearer(req));
   await savePairings((await loadPairings()).filter((p) => !(p.origin === origin && p.hash === hash)));
+  await closeSiteFeeds();
 }
 
 // ---------- Status ----------
@@ -584,7 +606,8 @@ async function status({ forSelf = false } = {}) {
   // Only the control page on this Mac may see the pairing code.
   if (forSelf) {
     result.pairCode = pairCode;
-    result.pairedSites = [...new Set(pairings.map((p) => p.origin))];
+    result.pairedSites = [...new Set(pairings.map((p) => p.origin))]
+      .map((origin) => ({ origin, prompts: pairings.every((p) => p.origin !== origin || p.prompts === true) }));
   }
   if (state !== 'running') return result;
   try {
@@ -744,14 +767,18 @@ const actions = {
   },
   async 'unpair-all'() {
     await savePairings([]);
+    await closeSiteFeeds();
+  },
+  async 'site-prompts'(body) {
+    await allowPrompts(String(body.origin || ''), body.on === true);
   },
 };
 
 // Actions a paired website may not run: only the control page can.
-const SELF_ONLY = new Set(['unpair-all', 'wipe', 'shortcut-wipe', 'shortcut-delete']);
+const SELF_ONLY = new Set(['unpair-all', 'site-prompts', 'wipe', 'shortcut-wipe', 'shortcut-delete']);
 
 // ---------- The prompt box ----------
-// Served to the control page only. A paired website never reaches this.
+// Served to the control page. A paired website gets only handleSiteChat below.
 
 const chat = await createChat({
   dataDir: DATA, cdpUrl: CDP, activeTab,
@@ -875,6 +902,43 @@ async function handleChat(req, res, pathname) {
   json(res, 404, { error: 'Unknown action' });
 }
 
+// What a website with permission may do: ask, stop and start over. Accounts,
+// earlier sessions, bugs, uploads and images stay on the control page.
+const SITE_CHAT = new Set(['prompts', 'send', 'continue', 'stop', 'pause', 'reset', 'connect', 'cancel']);
+
+// The chat as a website sees it: no email, organization, accounts or images.
+function forSite(message) {
+  if (message.type === 'bugs') return null;
+  const item = ({ id, kind, text, state, tone }) => ({ id, kind, text, state, tone });
+  const shown = { ...message };
+  if (message.account) shown.account = { state: message.account.state, plan: message.account.plan, model: message.account.model };
+  if (message.item) shown.item = item(message.item);
+  if (message.items) shown.items = message.items.map(item);
+  return shown;
+}
+
+async function handleSiteChat(req, res, name, origin) {
+  if (!(await mayPrompt(req, origin))) {
+    json(res, 403, { error: 'Prompts are not allowed from this website. Turn them on at the control page.' });
+    return;
+  }
+  if (req.method === 'GET' && name === 'events') {
+    siteFeeds.set(res, fingerprint(bearer(req)));
+    res.on('close', () => siteFeeds.delete(res));
+    chat.watch(req, res, forSite);
+    return;
+  }
+  const isJson = (req.headers['content-type'] || '').startsWith('application/json');
+  if (req.method === 'POST' && isJson && SITE_CHAT.has(name)) {
+    const body = await readBody(req);
+    // Text only: images are attached on the control page.
+    const result = (await chatActions[name](name === 'send' ? { text: body.text } : {})) || {};
+    json(res, 200, { ok: true, ...result });
+    return;
+  }
+  json(res, 404, { error: 'Unknown action' });
+}
+
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
     chat.killNow();
@@ -924,7 +988,12 @@ async function handleSite(req, res, pathname, origin) {
   }
 
   if (req.method === 'GET' && pathname === '/api/status') {
-    json(res, 200, await status());
+    json(res, 200, { ...(await status()), prompts: await mayPrompt(req, origin) });
+    return;
+  }
+
+  if (pathname.startsWith('/api/chat/')) {
+    await handleSiteChat(req, res, pathname.slice('/api/chat/'.length), origin);
     return;
   }
 
