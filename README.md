@@ -212,3 +212,8 @@ repository.
 - [x] Prompt box
 - [x] A separate login for each sandbox
 - [x] Connect from the website (pairing code, live view, background helper)
+
+## License
+
+MIT, see [LICENSE](LICENSE). Chromium, noVNC and the other programs inside the
+container keep their own licenses.
