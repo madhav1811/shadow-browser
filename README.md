@@ -46,10 +46,10 @@ helper on your Mac.
 
 2. Open the website and click **Connect my Docker**.
 3. Type the 6-digit pairing code from the control page
-   (`http://localhost:6090`, click "Connect the website"). Each code works once.
+   (`http://localhost:6090`, settings menu at the top right, "Connect the website"). Each code works once.
 
 To send prompts from the website too, turn on **Allow prompts from this website**
-on the control page, under the connected website. It is off at first, because
+in the control page's settings menu, under the connected website. It is off at first, because
 Claude can act on every site the hidden browser is signed in to. The website can
 then send, stop, continue and clear the chat, and see its text and usage. It never
 gets your email, accounts, earlier sessions, images or bug list. Turning the
@@ -97,9 +97,9 @@ Then open `http://localhost:6090`. It gives you:
   or open a new one
 - an address bar that sends the tab you are looking at to any link you type
   or paste
-- a list of named sandbox links you can add, edit and remove, plus "Save current
-  page" (they are saved in `config.local.json`, which stays on your Mac and
-  is not part of this repository)
+- a list of named sandbox links you can switch between, add, edit and remove (they are saved in `config.local.json`, which stays on your Mac and
+  is not part of this repository). When one needs a sign-in, the page says so and
+  walks you through it
 - a prompt box, to tell Claude what to do in the hidden browser
 - a separate saved login for each sandbox
 - Start, Stop and Restart buttons, and a "Wipe all saved logins" reset
@@ -190,7 +190,8 @@ cd website && python3 -m http.server 6100 --bind 127.0.0.1
 
 Then open `http://localhost:6100`. The animations are made with Motion Canvas;
 their source is in `website/animation/`, and the built files in `website/demo/`
-are what the page loads. After changing an animation, rebuild them with
+are what the page loads. The eye on the control page is made there too, and built into
+`public/motion/`. After changing an animation, rebuild them with
 `npm install && npm run build` inside `website/animation/`.
 
 ## Two doors, both open only to your own Mac

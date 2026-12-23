@@ -1016,6 +1016,9 @@ async function handleSite(req, res, pathname, origin) {
 // Read once, so the page always matches the helper that serves it. Restart the
 // helper to see a changed page.
 const page = await readFile(PAGE);
+// The Motion Canvas eye on it: its player and its scene, built from website/animation.
+const motion = {};
+for (const name of ['player.js', 'eye.js']) motion[`/motion/${name}`] = await readFile(path.join(DIR, 'public', 'motion', name)).catch(() => null);
 
 const server = http.createServer(async (req, res) => {
   // Only answer requests that really come from this page on this Mac.
@@ -1046,6 +1049,12 @@ const server = http.createServer(async (req, res) => {
         'Referrer-Policy': 'no-referrer',
       });
       res.end(page);
+      return;
+    }
+
+    if (req.method === 'GET' && Object.hasOwn(motion, pathname) && motion[pathname]) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      res.end(motion[pathname]);
       return;
     }
 

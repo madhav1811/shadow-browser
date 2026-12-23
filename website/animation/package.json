@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --config vite.panel.config.ts && vite build --config vite.player.config.ts"
+    "build": "tsc --noEmit && vite build && vite build --config vite.panel.config.ts && vite build --config vite.eye.config.ts && vite build --config vite.player.config.ts && cp ../demo/player.js ../../public/motion/player.js"
   },
   "dependencies": {
     "@motion-canvas/2d": "3.17.2",

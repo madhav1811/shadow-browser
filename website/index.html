@@ -403,7 +403,7 @@ node server.mjs install</pre></div>
 
           <div class="pane" id="panePair" hidden>
             <h3>Enter your pairing code</h3>
-            <p>Open your control page at <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a> and click "Connect the website" there and type the 6-digit code it shows. You only do this once.</p>
+            <p>Open your control page at <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a>, open the settings menu at the top right, click "Connect the website" and type the 6-digit code it shows. You only do this once.</p>
             <form class="pair-form" id="pairForm">
               <input id="pairInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Pairing code" required>
               <button class="btn primary" type="submit" id="pairBtn">Connect</button>
@@ -1044,7 +1044,7 @@ node server.mjs</pre></div>
       if ($('askState').textContent !== text) $('askState').textContent = text;
       $('askState').dataset.tone = tone;
       const info = !known ? 'Update Shadow Browser on this computer to ask Claude from here.'
-        : !allowed ? 'To send prompts from this page, open the control page at localhost:6090 and turn on "Allow prompts from this website".'
+        : !allowed ? 'To send prompts from this page, open the settings menu on the control page at localhost:6090 and turn on "Allow prompts from this website".'
         : state === 'signing-in' ? 'Finish signing in on the Claude page that opened in your browser, then come back here.'
         : state === 'off' ? 'Uses the Claude Code on this computer and your own Claude plan. This website never sees your login.' : '';
       $('askInfo').textContent = info;

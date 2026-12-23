@@ -74,25 +74,22 @@
   button:disabled { cursor: not-allowed; opacity: .45; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  /* As wide as it can be with the whole browser still on screen. */
   .page {
-    max-width: 1560px;
+    --side: 400px;
+    width: min(100%, max(1080px, calc((100vh - 232px) * 1.6 + var(--side) + 64px)));
     margin: 0 auto;
-    padding: 20px 24px 28px;
-    min-height: 100%;
+    padding: 14px 24px 24px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
   }
 
   /* ---------- Header ---------- */
-  header {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
+  header { position: relative; z-index: 5; display: flex; align-items: center; gap: 10px; height: 44px; }
   .logo {
-    width: 40px; height: 40px;
-    border-radius: 12px;
+    width: 36px; height: 36px;
+    border-radius: 11px;
     background: linear-gradient(140deg, #8a6bff, #5a37f0);
     display: grid; place-items: center;
     box-shadow: 0 6px 16px -6px rgba(109, 74, 255, .7);
@@ -100,7 +97,7 @@
   }
   .brand h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 650;
     letter-spacing: -.01em;
     line-height: 1.2;
@@ -129,14 +126,57 @@
   /* ---------- Layout ---------- */
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 18px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) var(--side);
+    gap: 16px;
   }
-  @media (max-width: 980px) {
+  .bugs { grid-column: 1 / -1; }
+  /* The browser sets the height; the chat fills the same height and scrolls inside. */
+  .chat { contain: size; min-height: 560px; display: flex; flex-direction: column; overflow-y: auto; }
+  @media (max-width: 1040px) {
+    .page { padding: 12px 14px 20px; }
     .layout { grid-template-columns: minmax(0, 1fr); }
-    .page { padding: 16px; }
+    .chat { contain: none; min-height: 0; }
   }
+
+  /* ---------- Menus in the header ---------- */
+  .menu { position: relative; }
+  .menu > summary {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 600;
+    cursor: pointer; list-style: none; white-space: nowrap; user-select: none;
+  }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu > summary:hover, .menu[open] > summary { border-color: var(--accent); }
+  .menu > summary .name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .menu > summary .chev { color: var(--muted); transition: rotate .18s; }
+  .menu[open] > summary .chev { rotate: 180deg; }
+  .menu.plain > summary { width: 36px; padding: 0; justify-content: center; color: var(--muted); }
+  .menu .drop {
+    position: absolute; z-index: 10; top: calc(100% + 8px); right: 0; width: 320px; max-height: calc(100vh - 90px); overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: 0 24px 60px -20px rgba(23, 21, 42, .45); animation: drop .16s ease-out;
+  }
+  @keyframes drop { from { opacity: 0; translate: 0 -6px; } }
+  .drop section + section { border-top: 1px solid var(--border); }
+  .chat-head .menu > summary { width: 28px; height: 28px; border-color: transparent; background: none; }
+  .chat-head .menu > summary:hover { background: var(--surface-2); }
+  .chat-head .drop { width: 200px; padding: 6px; }
+  .chat-head .drop button { display: block; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: left; color: var(--text); }
+  .chat-head .drop button:hover:not(:disabled) { background: var(--surface-2); text-decoration: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .menu.boxes, .menu.plain { position: static; }
+    .menu.boxes .drop, .menu.gear .drop { left: 0; right: 0; width: auto; }
+    .brand p, .menu.boxes .chev { display: none; }
+    .menu > summary .name { max-width: 70px; }
+  }
+  @media (max-width: 460px) { .brand { display: none; } }
+
+  /* Things arrive one after the other. */
+  .window, .chat { animation: arrive .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .chat { animation-delay: .07s; }
+  @keyframes arrive { from { opacity: 0; translate: 0 12px; } }
+  @media (prefers-reduced-motion: reduce) { .window, .chat, .menu .drop { animation: none; } .menu > summary .chev { transition: none; } }
 
   .card {
     background: var(--surface);
@@ -235,7 +275,7 @@
   .screen {
     position: relative;
     aspect-ratio: 1440 / 900;
-    background: var(--screen);
+    background: var(--surface);
   }
   .screen iframe {
     position: absolute; inset: 0;
@@ -245,29 +285,23 @@
   .screen.control { box-shadow: inset 0 0 0 3px var(--warn); }
   .cover {
     position: absolute; inset: 0;
-    display: grid; place-items: center;
-    text-align: center;
-    padding: 24px;
-    color: #c9c6dd;
-    background:
-      radial-gradient(520px 260px at 50% 40%, rgba(124, 92, 255, .22), transparent 70%),
-      var(--screen);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; overflow: hidden;
+    background: radial-gradient(60% 70% at 50% 42%, var(--accent-soft), transparent 75%), var(--surface);
   }
   .cover[hidden] { display: none; }
-  .cover .eye {
-    width: 64px; height: 64px; border-radius: 20px;
-    margin: 0 auto 16px;
-    display: grid; place-items: center;
-    background: rgba(255, 255, 255, .06);
-    border: 1px solid rgba(255, 255, 255, .1);
-  }
-  .cover h2 { margin: 0 0 6px; font-size: 19px; font-weight: 620; color: #fff; }
-  .cover p { margin: 0 auto 18px; max-width: 420px; font-size: 14px; color: #a9a6c0; }
+  /* The Motion Canvas eye; the plain one shows until it has loaded. */
+  .scene { position: relative; flex: 0 1 clamp(240px, 58%, 480px); min-height: 0; width: 100%; display: grid; place-items: center; }
+  .scene svg { width: 72px; height: 72px; color: var(--accent); }
+  .scene.live svg { display: none; }
+  .scene motion-canvas-player { position: absolute; inset: 0; margin: auto; height: 100%; aspect-ratio: 16 / 10; pointer-events: none; }
+  .cover h2 { margin: 6px 0 4px; font-size: 21px; font-weight: 650; letter-spacing: -.01em; }
+  .cover p { margin: 0 auto 16px; max-width: 420px; font-size: 14px; color: var(--muted); }
   .cover .btn { margin: 0 auto; }
 
   .statusbar {
     display: flex; align-items: center; gap: 12px;
-    padding: 9px 14px;
+    height: 44px; padding: 0 14px;
     border-top: 1px solid var(--border);
     font-size: 13px;
     color: var(--muted);
@@ -277,10 +311,14 @@
     display: inline-flex; align-items: center; gap: 6px;
     font-weight: 600; white-space: nowrap;
   }
-  .mode[data-control="true"] { color: var(--warn); }
+  .mode { font-weight: 500; }
+  .mode[data-control="true"] { color: var(--warn); font-weight: 600; }
+  .take { display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--border); color: var(--text); font-weight: 600; white-space: nowrap; }
+  .statusbar .switch { width: 38px; height: 22px; padding: 2px; }
+  .statusbar .switch::after { width: 18px; height: 18px; }
+  .statusbar .switch[aria-checked="true"]::after { transform: translateX(16px); }
 
   /* ---------- Side panel ---------- */
-  aside { display: flex; flex-direction: column; gap: 14px; }
   .panel { padding: 16px; }
   .panel h3 {
     margin: 0 0 12px;
@@ -331,43 +369,24 @@
   .btn.small { height: 32px; font-size: 13px; padding: 0 10px; }
   .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 
-  .shortcuts {
-    display: flex; flex-direction: column; gap: 6px;
-    max-height: 292px; overflow-y: auto;
-    margin: 0 -6px; padding: 2px 6px;
-  }
-  .shortcut {
-    display: flex; align-items: center;
-    border-radius: 11px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    flex: none;
-  }
-  .shortcut:hover, .shortcut:focus-within { border-color: var(--accent); background: var(--accent-soft); }
-  .shortcut .open {
-    flex: 1; min-width: 0;
-    border: 0; background: none;
-    padding: 8px 4px 8px 12px;
-    text-align: left;
-    border-radius: 11px;
-  }
-  .shortcut .name, .shortcut .host {
-    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .shortcut .name { font-weight: 600; font-size: 14px; line-height: 1.3; }
+  .shortcuts { display: flex; flex-direction: column; gap: 8px; }
+  .shortcut { padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border); }
+  .shortcut .top { display: flex; align-items: center; gap: 8px; }
+  .shortcut .about { flex: 1; min-width: 0; }
+  .shortcut .name, .shortcut .host, .shortcut .state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shortcut .name { font-weight: 600; font-size: 14px; line-height: 1.35; }
   .shortcut .host { font-size: 12px; color: var(--muted); }
-  .shortcut .mini {
-    width: 28px; height: 28px; flex: none;
-    border: 0; border-radius: 8px; background: none;
-    display: grid; place-items: center;
-    color: var(--muted);
-    opacity: 0;
-  }
-  .shortcut .mini:last-child { margin-right: 6px; }
-  .shortcut:hover .mini, .shortcut:focus-within .mini { opacity: 1; }
-  .shortcut .mini:hover { background: var(--surface); color: var(--text); }
-  .shortcut .mini.del:hover { color: var(--bad); }
-  @media (hover: none) { .shortcut .mini { opacity: 1; } }
+  .shortcut .state { margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .shortcut .state.ok { color: var(--ok); }
+  .shortcut .state.warn { color: var(--warn); }
+  .shortcut .dots { width: 28px; height: 28px; flex: none; border: 0; border-radius: 8px; background: none; display: grid; place-items: center; color: var(--muted); }
+  .shortcut .dots:hover { background: var(--surface-2); color: var(--text); }
+  .shortcut .more { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border); }
+  .shortcut .more .bad { color: var(--bad); }
+  .boxes section.editing h3 { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+  .boxes .intro { margin: -6px 0 12px; }
+  /* Adding or editing takes the place of the list, one thing at a time. */
+  .boxes section.editing .shortcuts, .boxes section.editing .intro, .boxes section.editing .add-big { display: none; }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
   .btn.add-big {
@@ -391,7 +410,6 @@
     box-shadow: 0 14px 26px -10px rgba(109, 74, 255, .95), inset 0 1px 0 rgba(255, 255, 255, .28);
   }
   .btn.add-big:active:not(:disabled) { transform: translateY(0); filter: brightness(.97); }
-  .shortcuts:has(.empty) + .btn.add-big { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { .btn.add-big { transition: none; } }
 
   .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; justify-content: center; }
@@ -402,14 +420,22 @@
   a.text-btn { text-decoration: none; }
   .text-btn:hover:not(:disabled) { text-decoration: underline; }
 
-  .shortcut-form { display: none; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .shortcut-form { display: none; flex-direction: column; gap: 6px; }
+  .shortcut-form .field { margin-top: 6px; font-size: 13px; font-weight: 600; }
+  .shortcut-form .text-btn { align-self: flex-start; }
+  .shortcut-form fieldset { margin: 6px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+  .shortcut-form legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
   .shortcut-form.open { display: flex; }
   .shortcut-form input {
     width: 100%; height: 34px; padding: 0 10px;
     border-radius: 9px; border: 1px solid var(--border-strong);
     background: var(--surface-2); font-size: 13px;
   }
-  .shortcut-form .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .shortcut-form .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+  /* Says what to do next when a sandbox needs you. */
+  .signin { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; font-weight: 600; border-bottom: 1px solid var(--border); }
+  .signin span { flex: 1; }
 
   .foot { font-size: 12px; color: var(--muted); padding: 0 4px; }
   .foot code {
@@ -424,13 +450,13 @@
   }
   .badge.ok { background: var(--ok-soft); color: var(--ok); }
   .badge.warn { background: var(--warn-soft); color: var(--warn); }
-  .shortcut.current { border-color: var(--accent); }
+  .shortcut.current { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
   .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
-  .check input { width: auto; height: auto; margin: 3px 0 0; }
+  .check input { width: auto !important; height: auto !important; margin: 3px 0 0; flex: none; }
+  .check b { color: var(--text); font-weight: 600; }
   .check[hidden] { display: none; }
 
   /* ---------- Prompt box ---------- */
-  .main-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .chat { padding: 14px 16px 16px; }
   .chat[data-busy="true"] { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent); }
   .chat { transition: border-color .3s, box-shadow .3s; }
@@ -452,9 +478,14 @@
   .chat-status[data-tone="warn"] { color: var(--warn); }
   .log {
     display: flex; flex-direction: column; gap: 8px;
-    max-height: 420px; overflow-y: auto; margin: 10px 0 12px; padding: 2px;
+    flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin: 12px -6px 4px; padding: 2px 6px; scrollbar-width: thin;
   }
-  .log:empty { display: none; }
+  .chat:has(#chatForm[hidden]) .log:empty { display: none; }
+  .log:empty::before {
+    content: "Pick a check below, or tell Claude what to test."; margin: auto; max-width: 220px;
+    text-align: center; font-size: 14px; color: var(--muted);
+  }
+  @media (max-width: 1040px) { .log { max-height: 420px; } }
   .msg { max-width: 85%; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user {
     align-self: flex-end; padding: 8px 13px;
@@ -484,17 +515,19 @@
 
   /* Live meters: dark in both themes, like a status line. */
   .meters {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; padding: 9px 14px;
+    display: grid; grid-template-columns: auto auto auto 1fr; align-items: center; gap: 5px 10px; margin-top: 10px; padding: 11px 14px;
     border-radius: 12px; border: 1px solid #2c2a40; background: linear-gradient(100deg, #1b1730, #11101b 55%);
     color: #a9a6c0; font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .meters canvas { display: block; flex: none; }
-  .meter, .meters .model { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .meters .model { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+  .meter { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; white-space: nowrap; }
+  .meter .reset { text-align: right; }
   .meters .model { color: #efedf9; font-weight: 600; }
   .meter .name { color: #a5adff; }
   .meter .pct { min-width: 4ch; text-align: right; font-weight: 600; }
   .meter .reset:empty { display: none; }
-  @media (max-width: 480px) { .chat-head { flex-wrap: wrap; } .meters { font-size: 11.5px; } .meter { gap: 6px; } }
+  @media (max-width: 480px) { .chat-head { flex-wrap: wrap; } .meters { font-size: 11.5px; } }
   .msg .pics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .msg .pics:last-child { margin-bottom: 0; }
   .msg .pics img { max-width: 180px; max-height: 120px; border-radius: 8px; display: block; }
@@ -512,7 +545,7 @@
     background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px;
   }
   .chat textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
-  .chat-who { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .chat-who { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
   .accounts { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 12px; }
   .account { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 11px; padding-right: 12px; }
   .account.current { border-color: var(--accent); }
@@ -524,7 +557,8 @@
   .connect { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
   .connect p { flex: 1; min-width: 240px; margin: 0; font-size: 14px; color: var(--muted); }
   .saved { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
-  .saved .label { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+  .saved .label { width: 100%; font-size: 12.5px; color: var(--muted); }
+  .saved .text-btn { padding: 4px 6px; }
   .chip { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); }
   .chip:hover, .chip:focus-within { border-color: var(--accent); background: var(--accent-soft); }
   .chip button { border: 0; background: none; font-size: 13px; }
@@ -535,7 +569,8 @@
   .prompt-form input { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--surface-2); font-size: 14px; }
   .prompt-form textarea { margin-top: 0; min-height: 130px; max-height: 340px; resize: vertical; }
   .prompt-form .actions { display: flex; align-items: center; gap: 8px; }
-  .msg.user .keep { display: block; margin: 4px 0 0 auto; font-size: 12px; opacity: 0; }
+  .msg.user { position: relative; }
+  .msg.user .keep { position: absolute; right: 6px; bottom: 6px; padding: 3px 9px; border-radius: 8px; background: var(--surface); box-shadow: 0 2px 8px rgba(23, 21, 42, .16); font-size: 12px; opacity: 0; transition: opacity .15s; }
   .msg.user:hover .keep, .msg.user .keep:focus-visible { opacity: 1; }
   @media (hover: none) { .msg.user .keep { opacity: 1; } }
   .bugs { padding: 14px 16px 16px; }
@@ -593,15 +628,72 @@
     </div>
     <div class="brand">
       <h1>Shadow Browser</h1>
-      <p>Claude's hidden browser, running out of sight</p>
     </div>
     <div class="spacer"></div>
     <div class="pill" id="pill" data-tone="" role="status"><span class="dot"></span><span id="pillText">Checking</span></div>
+    <details class="menu boxes" id="boxesMenu">
+      <summary><span class="name" id="boxName">Sandboxes</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="drop">
+      <section class="panel">
+        <h3 id="boxesTitle">Sandboxes</h3>
+        <p class="hint intro">A sandbox is a site you test, with its own saved login.</p>
+        <div class="shortcuts" id="shortcuts"></div>
+        <button class="btn block add-big" id="addShortcut" type="button">
+          <span class="plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          Add a sandbox
+        </button>
+        <form class="shortcut-form" id="shortcutForm" autocomplete="off">
+          <label class="field" for="shortcutName">Name</label>
+          <input id="shortcutName" type="text" maxlength="60" placeholder="For example Staging">
+          <label class="field" for="shortcutUrl">Link</label>
+          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="https://...">
+          <button class="text-btn" id="saveCurrent" type="button">Use the page that is open now</button>
+          <fieldset id="sameLoginRow">
+            <legend>Login</legend>
+            <label class="check"><input type="radio" name="login" id="ownLogin" checked><span><b>Its own login.</b> You sign in once.</span></label>
+            <label class="check"><input type="radio" name="login" id="sameLogin"><span><b>Same login as <span id="sameLoginName">now</span>.</b> For another page of the same site.</span></label>
+          </fieldset>
+          <div class="actions">
+            <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
+            <button class="btn small primary" type="submit" id="shortcutSave">Add and open</button>
+          </div>
+        </form>
+      </section>
+      </div>
+    </details>
+    <details class="menu plain gear">
+      <summary aria-label="Power and settings" title="Power and settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></summary>
+      <div class="drop">
+      <section class="panel">
+        <h3>Power</h3>
+        <div class="row">
+          <button class="btn" id="start">Start</button>
+          <button class="btn" id="stop">Stop</button>
+          <button class="btn" id="restart">Restart</button>
+        </div>
+        <p class="hint">Saved logins are kept.</p>
+      </section>
+      <section class="panel">
+        <button class="text-btn" id="pairToggle" type="button" aria-expanded="false" aria-controls="pairBox">Connect the website</button>
+        <div id="pairBox" hidden>
+          <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
+          <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
+        </div>
+        <div id="pairedSites"></div>
+        <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
+      </section>
+      <section class="panel">
+        <h3>Reset</h3>
+        <button class="btn danger block" id="wipe">Wipe all saved logins</button>
+        <p class="hint">Signs out every sandbox.</p>
+      </section>
+        <section class="panel"><p class="foot" style="margin:0;padding:0">Runs only on this Mac. Nothing here is reachable from your network.</p></section>
+      </div>
+    </details>
   </header>
 
   <div class="layout">
 
-    <div class="main-col">
     <main class="card window">
       <div class="tabs" id="tabs" hidden></div>
       <form class="toolbar" id="addressForm" autocomplete="off">
@@ -621,23 +713,28 @@
         </label>
       </form>
 
+      <div class="signin" id="signin" role="status" hidden>
+        <span id="signinText"></span>
+        <button class="btn small primary" id="signinGo" type="button">Sign in</button>
+      </div>
+
       <div class="screen" id="screen">
         <iframe id="view" title="Live view of the hidden browser" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
         <div class="cover" id="cover">
-          <div>
-            <div class="eye" aria-hidden="true">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#b9a8ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
-            </div>
+          <div class="scene" id="scene" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+          </div>
             <h2 id="coverTitle">Checking the hidden browser</h2>
             <p id="coverText">One moment.</p>
             <button class="btn primary" id="coverStart" hidden>Start hidden browser</button>
-          </div>
         </div>
       </div>
 
       <div class="statusbar">
         <span class="title" id="pageTitle"></span>
         <span class="mode" id="mode" data-control="false">Watching only</span>
+        <span class="take"><span id="takeLabel">Take over</span><button class="switch" id="take" type="button" role="switch" aria-checked="false" aria-labelledby="takeLabel" aria-describedby="takeHint"></button></span>
+        <span class="sr" id="takeHint"></span>
       </div>
     </main>
 
@@ -645,10 +742,15 @@
       <div class="chat-head">
         <h3>Ask Claude</h3>
         <span class="chat-status" id="chatStatus" role="status"></span>
-        <button class="text-btn" id="sessionsOpen" type="button" aria-expanded="false">Continue a session</button>
-        <button class="text-btn" id="accountsOpen" type="button" aria-expanded="false">Accounts</button>
-        <button class="text-btn" id="chatOff" type="button" hidden>Disconnect</button>
         <button class="text-btn" id="chatNew" type="button">New chat</button>
+        <details class="menu plain" id="chatMenu">
+          <summary aria-label="More for Claude" title="More"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+          <div class="drop">
+            <button class="text-btn" id="sessionsOpen" type="button" aria-expanded="false">Continue a session</button>
+            <button class="text-btn" id="accountsOpen" type="button" aria-expanded="false">Accounts</button>
+            <button class="text-btn" id="chatOff" type="button" hidden>Disconnect</button>
+          </div>
+        </details>
       </div>
       <p class="chat-who" id="chatWho" hidden></p>
       <div class="meters" id="meters" role="group" aria-label="Claude usage" hidden>
@@ -675,10 +777,10 @@
       </form>
       <form id="chatForm" hidden>
         <div class="thumbs" id="chatThumbs"></div>
-        <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do in the hidden browser. You can paste or drop images here."></textarea>
+        <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do"></textarea>
         <div class="chat-bar">
-          <button class="btn small" id="chatAttach" type="button">Attach image</button>
-          <button class="btn small" id="chatView" type="button">Attach current view</button>
+          <button class="btn small" id="chatAttach" type="button" title="You can also paste or drop images">Add image</button>
+          <button class="btn small" id="chatView" type="button" title="Attach a picture of the page on screen">Add view</button>
           <input id="chatFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <span class="spacer"></span>
           <button class="btn small" id="chatContinue" type="button" hidden>Continue</button>
@@ -702,67 +804,7 @@
         <button class="btn small primary" id="bugUpload" type="button">Upload</button>
       </div>
     </section>
-    </div>
 
-    <aside>
-      <section class="card panel">
-        <h3>Control</h3>
-        <div class="switch-row">
-          <span class="label" id="takeLabel">Take over</span>
-          <button class="switch" id="take" role="switch" aria-checked="false" aria-labelledby="takeLabel"></button>
-        </div>
-        <p class="hint" id="takeHint">Off: you only watch, so a stray click can't disturb Claude.</p>
-      </section>
-
-      <section class="card panel">
-        <h3>Sandboxes</h3>
-        <div class="shortcuts" id="shortcuts"></div>
-        <button class="btn block add-big" id="addShortcut" type="button">
-          <span class="plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-          Add a sandbox
-        </button>
-        <div class="links">
-          <button class="text-btn" id="saveCurrent" type="button">Save current page</button>
-        </div>
-        <form class="shortcut-form" id="shortcutForm" autocomplete="off">
-          <input id="shortcutName" type="text" maxlength="60" placeholder="Name, for example Sandbox_2" aria-label="Sandbox name">
-          <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="Sandbox link, https://..." aria-label="Sandbox link">
-          <label class="check" id="sameLoginRow"><input id="sameLogin" type="checkbox"><span>Use the login that is open now. Leave this off to give it its own.</span></label>
-          <div class="actions">
-            <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
-            <button class="btn small primary" type="submit" id="shortcutSave">Save</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card panel">
-        <h3>Power</h3>
-        <div class="row">
-          <button class="btn" id="start">Start</button>
-          <button class="btn" id="stop">Stop</button>
-          <button class="btn" id="restart">Restart</button>
-        </div>
-        <p class="hint">Stop it when you're not testing. Saved logins are kept.</p>
-      </section>
-
-      <section class="card panel">
-        <h3>Reset</h3>
-        <button class="btn danger block" id="wipe">Wipe all saved logins</button>
-        <p class="hint">Signs out every sandbox and starts fresh. To wipe just one, use the key button next to it.</p>
-      </section>
-
-      <section class="card panel">
-        <button class="text-btn" id="pairToggle" type="button" aria-expanded="false" aria-controls="pairBox">Connect the website</button>
-        <div id="pairBox" hidden>
-          <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
-          <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
-        </div>
-        <div id="pairedSites"></div>
-        <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
-      </section>
-
-      <p class="foot">Runs only on this Mac. Nothing here is reachable from your network.</p>
-    </aside>
   </div>
 </div>
 
@@ -785,16 +827,17 @@
 </dialog>
 
 <dialog id="wipeOneDialog">
-  <h2>Wipe this login?</h2>
+  <h2>Sign out of this sandbox?</h2>
   <p id="wipeOneText"></p>
   <div class="actions">
     <button class="btn" id="wipeOneCancel">Cancel</button>
-    <button class="btn solid-danger" id="wipeOneConfirm">Wipe this login</button>
+    <button class="btn solid-danger" id="wipeOneConfirm">Sign out</button>
   </div>
 </dialog>
 
 <div class="toast" id="toast" role="alert"></div>
 
+<script type="module" src="/motion/player.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -828,6 +871,7 @@
     pairToggle: $('pairToggle'), pairBox: $('pairBox'), pairCode: $('pairCode'), pairedSites: $('pairedSites'), unpairAll: $('unpairAll'),
   };
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let takeOver = false;
   let busy = '';        // label shown while a power action runs
   let last = null;      // last status from the helper
@@ -907,6 +951,41 @@
     return last.state;
   }
 
+  // The Motion Canvas eye: awake when the browser runs, asleep when it is off.
+  // It is taken out of the page when not in view, so it costs nothing then.
+  let sceneShown = '';
+  function showScene(on, awake) {
+    const want = on && !calm.matches && customElements.get('motion-canvas-player') ? (awake ? 'awake' : 'asleep') : '';
+    if (want === sceneShown) return;
+    sceneShown = want;
+    const scene = $('scene');
+    scene.querySelector('motion-canvas-player')?.remove();
+    scene.classList.toggle('live', !!want);
+    if (!want) return;
+    const player = document.createElement('motion-canvas-player');
+    player.setAttribute('auto', 'true');
+    player.setAttribute('variables', JSON.stringify({ awake: awake ? 1 : 0 }));
+    player.setAttribute('src', new URL('/motion/eye.js', location.href).href);
+    scene.append(player);
+  }
+  customElements.whenDefined('motion-canvas-player').then(() => render());
+
+  // Menus close on a click elsewhere, on Escape, and after a choice in the chat menu.
+  document.addEventListener('click', (e) => {
+    for (const menu of document.querySelectorAll('.menu[open]')) {
+      if (!e.composedPath().includes(menu) && !e.target.closest('dialog')) menu.open = false;
+    }
+  });
+  window.addEventListener('blur', () => { // a click in the live view
+    // The view also takes focus by itself when it connects: leave menus open then.
+    if (document.activeElement === els.view && els.screen.matches(':hover')) for (const menu of document.querySelectorAll('.menu[open]')) menu.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    const menu = e.key === 'Escape' && !document.querySelector('dialog[open]') && document.querySelector('.menu[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  $('chatMenu').querySelector('.drop').addEventListener('click', () => { $('chatMenu').open = false; });
+
   function render() {
     const key = currentKey();
     const s = STATES[key];
@@ -918,9 +997,14 @@
     els.pillText.textContent = busyText || s.pill;
 
     // Live view or cover
+    // An empty page would be a big white box, so the eye keeps you company instead.
+    const blank = ready && !takeOver && chatState === 'idle' && /^(about:blank|chrome:\/\/new-?tab)/.test(last.url || '');
     if (ready) {
       if (!viewLoaded) loadView();
-      els.cover.hidden = true;
+      els.cover.hidden = !blank;
+      els.coverTitle.textContent = 'Ready when you are';
+      els.coverText.textContent = 'Paste a link above, or ask Claude to open a page.';
+      els.coverStart.hidden = true;
     } else {
       unloadView();
       els.cover.hidden = false;
@@ -928,6 +1012,8 @@
       els.coverText.textContent = busy ? 'This takes a few seconds.' : s.text;
       els.coverStart.hidden = busy || !s.start;
     }
+
+    showScene(!els.cover.hidden, ready || !!busy || key === 'starting');
 
     // Address bar follows the hidden browser unless you are typing in it
     if (document.activeElement !== els.url) {
@@ -941,7 +1027,9 @@
     els.addShortcut.disabled = !last;
     renderChat();
     els.saveCurrent.disabled = !ready || !/^https?:/.test(last.url);
+    els.saveCurrent.hidden = els.saveCurrent.disabled || !!editingId;
     renderShortcuts(ready);
+    renderSignIn(ready);
     renderTabs(ready);
 
     const dockerOk = last && last.state !== 'docker-down';
@@ -1109,6 +1197,7 @@
     del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   };
 
+  let moreId = '';           // the sandbox whose extra actions are shown
   let shortcutsDrawn = '';   // what the list looked like last time it was drawn
   let editingId = null;      // shortcut being edited, or null when adding
   let deletingId = null;
@@ -1116,7 +1205,9 @@
 
   // A sandbox with another login makes the hidden browser restart on that login.
   function openSandbox(s, newTab) {
-    run('shortcut-open', { id: s.id, newTab }, s.current ? '' : `Opening ${s.name}`);
+    if (!s.current && chatState === 'running' && !confirm(`Claude is still working. Stop it and switch to ${s.name}?`)) return;
+    $('boxesMenu').open = false;
+    run('shortcut-open', { id: s.id, newTab }, s.current ? '' : `Switching to ${s.name}`);
   }
 
   function badge(text, tone, title) {
@@ -1137,22 +1228,12 @@
     }
   }
 
-  function miniButton(kind, label, onClick) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'mini ' + kind;
-    b.title = label;
-    b.setAttribute('aria-label', label);
-    b.innerHTML = ICONS[kind];
-    b.addEventListener('click', onClick);
-    return b;
-  }
-
   function renderShortcuts(ready) {
     const list = (last && last.shortcuts) || [];
     const key = JSON.stringify([list, ready]);
     if (key === shortcutsDrawn) return;
     shortcutsDrawn = key;
+    $('boxName').textContent = list.find((s) => s.current)?.name || 'Sandboxes';
     els.shortcuts.replaceChildren();
 
     if (!list.length) {
@@ -1164,49 +1245,112 @@
     }
 
     for (const s of list) {
-      const row = document.createElement('div');
-      row.className = 'shortcut' + (s.current ? ' current' : '');
+      const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+      const action = (text, onClick, className = 'text-btn') => {
+        const b = make('button', className, text);
+        b.type = 'button';
+        b.setAttribute('aria-label', `${text}: ${s.name}`);
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      const row = make('div', 'shortcut' + (s.current ? ' current' : ''), '');
+      const about = make('div', 'about', '');
+      const twin = list.slice(0, list.indexOf(s)).find((o) => o.url === s.url);
+      const host = make('span', 'host', twin ? `Same link, ${s.shared ? 'shared' : 'own'} login` : shortHost(s.url, list.map((o) => o.url)));
+      host.title = twin ? `Same link as ${twin.name}: ${s.url}` : s.url;
+      about.append(make('span', 'name', s.name), host);
+      const login = { done: 'signed in', needed: 'needs sign-in' }[s.login] || '';
+      const state = [s.current ? 'Open now' : '', login].filter(Boolean).join(', ');
+      if (state) about.append(make('span', `state ${{ done: 'ok', needed: 'warn' }[s.login] || ''}`, state[0].toUpperCase() + state.slice(1)));
 
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'open';
-      open.disabled = !ready;
-      open.title = s.url;
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = s.name;
-      const host = document.createElement('span');
-      host.className = 'host';
-      host.textContent = hostOf(s.url);
-      open.append(name, host);
-      if (s.current) open.append(badge('In use', '', 'The hidden browser is using this login now'));
-      if (s.login === 'done') open.append(badge('Signed in', 'ok', 'When last seen. The site may have signed out since.'));
-      if (s.login === 'needed') open.append(badge('Needs sign-in', 'warn', 'Open it, turn on Take over and sign in.'));
-      // Cmd-click or Ctrl-click opens in a new tab, like a normal browser.
-      open.addEventListener('click', (e) => openSandbox(s, s.current && (e.metaKey || e.ctrlKey)));
+      // One button, for the one thing you would do next.
+      const signIn = s.current && s.login === 'needed';
+      const go = action(signIn ? 'Sign in' : s.current ? 'Open' : 'Switch', () => (signIn ? startSignIn() : openSandbox(s, false)), 'btn small' + (signIn ? ' primary' : ''));
+      go.disabled = !ready;
+      go.title = signIn ? 'You sign in yourself, in the live view' : s.current ? 'Go to its first page' : 'Restarts the hidden browser with this login';
 
-      const inTab = miniButton('newtab',`Open ${s.name} in a new tab`, () => openSandbox(s, true));
-      inTab.disabled = !ready;
-      inTab.hidden = !s.current; // another login cannot share this window
+      const dots = make('button', 'dots', '');
+      dots.type = 'button';
+      dots.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+      dots.title = 'More';
+      dots.setAttribute('aria-label', `More for ${s.name}`);
+      dots.setAttribute('aria-expanded', String(moreId === s.id));
+      dots.addEventListener('click', () => { moreId = moreId === s.id ? '' : s.id; shortcutsDrawn = ''; render(); });
 
-      row.append(
-        open,
-        inTab,
-        miniButton('edit', `Edit ${s.name}`, () => openShortcutForm(s)),
-        miniButton('wipe', `Wipe the login of ${s.name}`, () => {
-          wipingId = s.id;
-          els.wipeOneText.textContent = `"${s.name}" will be signed out${s.shared ? ', and so will the other sandboxes that share its login' : ''}. Other logins are kept. This can't be undone.`;
-          els.wipeOneDialog.showModal();
-        }),
-        miniButton('del', `Delete ${s.name}`, () => {
-          deletingId = s.id;
-          els.deleteText.textContent = `"${s.name}" will be removed from this list${s.shared ? '. Its login is kept, because another sandbox uses it' : ', and its saved login deleted'}. The sandbox itself is not affected.`;
-          els.deleteDialog.showModal();
-        }),
-      );
+      const top = make('div', 'top', '');
+      top.append(about, go, dots);
+      row.append(top);
+      if (moreId === s.id) {
+        const more = make('div', 'more', '');
+        if (s.current && ready) more.append(action('Open in new tab', () => openSandbox(s, true))); // another login cannot share this window
+        more.append(
+          action('Edit', () => openShortcutForm(s)),
+          action('Sign out', () => {
+            wipingId = s.id;
+            els.wipeOneText.textContent = `"${s.name}" will be signed out${s.shared ? ', and so will the other sandboxes that share its login' : ''}. Other logins are kept. This can't be undone.`;
+            els.wipeOneDialog.showModal();
+          }),
+          action('Delete', () => {
+            deletingId = s.id;
+            els.deleteText.textContent = `"${s.name}" will be removed from this list${s.shared ? '. Its login is kept, because another sandbox uses it' : ', and its saved login deleted'}. The site itself is not affected.`;
+            els.deleteDialog.showModal();
+          }, 'text-btn bad'),
+        );
+        row.append(more);
+      }
       els.shortcuts.append(row);
     }
   }
+
+  // Long links often start alike, so skip to where this one differs from the rest.
+  function shortHost(url, all) {
+    const host = hostOf(url);
+    if (host.length <= 32) return host;
+    let same = 0;
+    for (const other of all.map(hostOf)) {
+      let n = 0;
+      while (n < host.length && host[n] === other[n]) n++;
+      if (other !== host) same = Math.max(same, n);
+    }
+    if (same < 22) return host; // cut at the end by the page itself
+    const from = Math.min(same - 4, host.length - 20);
+    return `${host.slice(0, 9)}\u2026${host.slice(from)}`;
+  }
+
+  // ---------- Signing in to a sandbox ----------
+
+  let signingIn = '';   // the sandbox you are signing in to
+  let signedAt = 0;     // when you pressed Done: the helper needs a moment to see it
+
+  function renderSignIn(ready) {
+    const box = ((last && last.shortcuts) || []).find((s) => s.current);
+    if (!takeOver || !box || box.id !== signingIn) signingIn = '';
+    const needed = ready && box && box.login === 'needed' && chatState === 'idle' && !takeOver && Date.now() - signedAt > 8000;
+    $('signin').hidden = !(ready && signingIn) && !needed;
+    if ($('signin').hidden) return;
+    const text = signingIn ? `Sign in to ${box.name} below with your own mouse and keyboard, then press Done.` : `${box.name} needs you to sign in.`;
+    if ($('signinText').textContent !== text) $('signinText').textContent = text;
+    $('signinGo').textContent = signingIn ? 'Done' : 'Sign in';
+  }
+
+  async function startSignIn() {
+    const box = last.shortcuts.find((s) => s.current);
+    if (!box) return;
+    $('boxesMenu').open = false;
+    if (!(await run('shortcut-open', { id: box.id }))) return;
+    if (chatState === 'running') chatDo('pause');
+    signingIn = box.id;
+    setTakeOver(true);
+    render();
+  }
+
+  $('signinGo').addEventListener('click', () => {
+    if (!signingIn) { startSignIn(); return; }
+    signingIn = '';
+    signedAt = Date.now();
+    setTakeOver(false);
+    render();
+  });
 
   function openShortcutForm(shortcut, prefill) {
     editingId = shortcut ? shortcut.id : null;
@@ -1215,6 +1359,12 @@
     els.shortcutUrl.value = values.url;
     els.sameLoginRow.hidden = !!shortcut;
     els.sameLogin.checked = !!prefill; // a page saved from here is already signed in here
+    $('ownLogin').checked = !prefill;
+    $('sameLoginName').textContent = ((last && last.shortcuts) || []).find((s) => s.current)?.name || 'the browser has now';
+    $('boxesTitle').textContent = shortcut ? `Edit ${shortcut.name}` : 'Add a sandbox';
+    $('shortcutSave').textContent = shortcut ? 'Save' : 'Add and open';
+    els.saveCurrent.hidden = els.saveCurrent.disabled || !!shortcut;
+    els.shortcutForm.parentElement.classList.add('editing');
     els.shortcutForm.classList.add('open');
     els.shortcutName.focus();
     els.shortcutName.select();
@@ -1223,6 +1373,8 @@
   function closeShortcutForm() {
     editingId = null;
     els.shortcutForm.classList.remove('open');
+    els.shortcutForm.parentElement.classList.remove('editing');
+    $('boxesTitle').textContent = 'Sandboxes';
   }
 
   els.addShortcut.addEventListener('click', () => {
@@ -1240,10 +1392,11 @@
     const saved = editingId
       ? await run('shortcut-update', { id: editingId, ...body })
       : await run('shortcut-add', { ...body, sameLogin: els.sameLogin.checked });
-    if (saved) {
-      closeShortcutForm();
-      toast('Sandbox saved.');
-    }
+    if (!saved) return;
+    const added = !editingId && saved.shortcut;
+    closeShortcutForm();
+    if (added && currentKey() === 'ready') openSandbox({ ...added, current: els.sameLogin.checked }, false);
+    else toast('Sandbox saved.');
   });
 
   els.deleteCancel.addEventListener('click', () => els.deleteDialog.close());
@@ -1296,7 +1449,7 @@
     else if (chatState === 'paused') {
       text = takeOver ? 'Paused while you are in control' : 'Paused';
       tone = 'warn';
-    } else if (!ready) text = 'Start the hidden browser to use this';
+    } else if (!ready) text = 'Browser is off';
     else { text = 'Connected'; tone = 'ok'; }
     if (els.chatStatus.textContent !== text) els.chatStatus.textContent = text;
     els.chatStatus.dataset.tone = tone;
@@ -1341,7 +1494,6 @@
 
   let usage = {};   // as Claude last reported it: { used, window, five, week, at }
   const BLOCKS = 10;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const meters = [['ctx', 'Context used by this chat'], ['wk', 'Weekly limit used'], ['5h', '5-hour limit used']].map(([name, label]) => {
     const box = document.createElement('span');
     box.className = 'meter';
@@ -1826,7 +1978,7 @@
         els.chatLog.scrollTop = els.chatLog.scrollHeight;
       }
       if (msg.type === 'item') showItem(msg.item);
-      if (msg.status) chatState = msg.status;
+      if (msg.status && msg.status !== chatState) { chatState = msg.status; render(); }
       if (msg.account) account = msg.account;
       if (msg.usage) usage = msg.usage;
       if (msg.type === 'bugs' || msg.account) loadBugs();
