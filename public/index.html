@@ -757,7 +757,7 @@
           <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
           <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
         </div>
-        <p class="hint" id="pairedSites"></p>
+        <div id="pairedSites"></div>
         <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
       </section>
 
@@ -961,8 +961,30 @@
     const sites = (last && last.pairedSites) || [];
     // Not in the page at all until asked for.
     els.pairCode.textContent = (!els.pairBox.hidden && last && last.pairCode) || '------';
-    els.pairedSites.textContent = sites.length ? `Connected: ${sites.join(', ')}` : '';
+    renderSites(sites);
     els.unpairAll.hidden = !sites.length;
+  }
+
+  let sitesDrawn = '';
+  function renderSites(sites) {
+    const key = JSON.stringify(sites);
+    if (key === sitesDrawn) return;
+    sitesDrawn = key;
+    els.pairedSites.replaceChildren(...sites.flatMap(({ origin, prompts }) => {
+      const name = Object.assign(document.createElement('p'), { className: 'hint', textContent: `Connected: ${origin}` });
+      const row = Object.assign(document.createElement('div'), { className: 'switch-row' });
+      const label = Object.assign(document.createElement('span'), { className: 'label', textContent: 'Allow prompts from this website' });
+      const flip = Object.assign(document.createElement('button'), { className: 'switch', type: 'button' });
+      flip.setAttribute('role', 'switch');
+      flip.setAttribute('aria-checked', String(prompts));
+      flip.setAttribute('aria-label', `Allow prompts from ${origin}`);
+      flip.addEventListener('click', async () => {
+        if (!prompts && !confirm(`Let ${origin} send prompts to Claude and read this chat? Claude can act on every site the hidden browser is signed in to.`)) return;
+        await run('site-prompts', { origin, on: !prompts });
+      });
+      row.append(label, flip);
+      return [name, row];
+    }));
   }
 
   async function refresh() {
