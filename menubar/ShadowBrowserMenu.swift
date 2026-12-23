@@ -41,6 +41,13 @@ struct Panel: Decodable, Equatable, Identifiable {
         default: return ready ? .green : .gray
         }
     }
+    var symbol: String {
+        switch status {
+        case "running", "stopping": return "sparkles"
+        case "paused": return "pause.fill"
+        default: return !ready ? "moon.fill" : task.isEmpty ? "eye.fill" : "checkmark"
+        }
+    }
 }
 
 struct Panels: Decodable {
@@ -147,17 +154,51 @@ final class Model: ObservableObject {
     }
 }
 
-// White card buttons with a thin outline.
+// The frosted glass behind everything. macOS makes it solid by itself when
+// "Reduce transparency" is on.
+struct Glass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+// A lighter sheet of glass that holds one part of the panel.
+struct Sheet: ViewModifier {
+    var over = false // the pointer is on a sheet that can be clicked
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(scheme == .dark ? 0.08 : 0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(scheme == .dark ? 0.10 : 0.5)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(over ? 0.12 : 0)).allowsHitTesting(false))
+    }
+}
+
+let brand = LinearGradient(colors: [Color(red: 0.55, green: 0.42, blue: 1), Color(red: 0.36, green: 0.24, blue: 0.93)], startPoint: .topLeading, endPoint: .bottomTrailing)
+
 struct CardButton: ButtonStyle {
+    var main = false
     @Environment(\.isEnabled) private var enabled
+    @State private var over = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .medium))
-            .frame(maxWidth: .infinity, minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(configuration.isPressed ? 0.09 : 0.001)))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.16)))
-            .contentShape(RoundedRectangle(cornerRadius: 9))
-            .opacity(enabled ? 1 : 0.4)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(main && enabled ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                if main && enabled { shape.fill(brand).brightness(over ? 0.05 : 0) } else { shape.fill(Color.primary.opacity(over && enabled ? 0.14 : 0.08)) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .opacity(configuration.isPressed ? 0.75 : enabled ? 1 : 0.45)
+            .onHover { over = $0 }
     }
 }
 
@@ -195,9 +236,13 @@ struct WorkBar: View {
 
 struct PanelView: View {
     @ObservedObject var model: Model
+    var glass = true // a picture of the panel cannot show glass
     var close: () -> Void = {}
 
     private var panel: Panel { model.panel ?? Panel() }
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorScheme) private var scheme
+    @State var overLogo = false
     private var working: Bool { panel.status == "running" || panel.status == "stopping" }
 
     private var heading: String {
@@ -226,151 +271,189 @@ struct PanelView: View {
         return s < 3600 ? "\(s / 60) min \(s % 60) s" : "\(s / 3600) h \(s / 60 % 60) min"
     }
 
-    // One button for each open sandbox: its name, and what happens there.
+    // One part for each open sandbox: its name, and what happens there.
     private var switcher: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             ForEach(model.panels) { box in
                 let on = box.id == panel.id
                 Button { Task { await model.pick(box.id) } } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Circle().fill(box.color).frame(width: 7, height: 7)
-                            Text(box.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                        }
-                        Text(box.state).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                    // The state in a word when there is room, else as a symbol.
+                    ViewThatFits(in: .horizontal) {
+                        segment(box) { Text(box.state) }
+                        segment(box) { Image(systemName: box.symbol) }
+                        segment(box, tight: true) { Image(systemName: box.symbol) }
                     }
-                    .padding(.horizontal, 9).padding(.vertical, 7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.001)))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.16)))
-                    .contentShape(RoundedRectangle(cornerRadius: 9))
+                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(on ? 0.16 : 0.001)))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(box.name)
+                .help("\(box.name): \(box.state)")
                 .accessibilityLabel("\(box.name): \(box.state)")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.07)))
+    }
+
+    private func segment(_ box: Panel, tight: Bool = false, @ViewBuilder badge: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            Text(box.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                .fixedSize(horizontal: !tight, vertical: false)
+            badge().font(.system(size: 10, weight: .bold)).foregroundStyle(scheme == .dark ? box.color : Color(nsColor: NSColor(box.color).blended(withFraction: 0.45, of: .black) ?? .labelColor))
+                .padding(.horizontal, 6).frame(minHeight: 17)
+                .background(Capsule().fill(box.color.opacity(0.18)))
+                .fixedSize()
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("Shadow Browser").font(.system(size: 15, weight: .bold))
+            Spacer()
+            Menu {
+                Button("Open control page") { model.openPage(); close() }.disabled(model.panel == nil)
+                Divider()
+                Button("Quit") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 16)).foregroundStyle(.secondary)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Settings")
+            // Escape closes the panel, as the close button did.
+            Button("Close", action: close).keyboardShortcut(.cancelAction).buttonStyle(.plain).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+        }
+    }
+
+    // The logo and the sandbox shown. A click opens its page.
+    private var logo: some View {
+        let on = model.panel != nil
+        return Button { model.openPage(); close() } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "eye.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(brand))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(panel.name.isEmpty ? "Shadow Browser" : panel.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(on ? "Sandbox" : "Not available").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if overLogo && on { Text("Open\u{2026}").font(.system(size: 13)).foregroundStyle(.secondary) }
+            }
+            .modifier(Sheet(over: overLogo && on))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .disabled(!on)
+        .onHover { overLogo = $0 }
+        .help("Open the page of this sandbox")
+        .accessibilityLabel("Open the page of \(panel.name)")
     }
 
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Circle().fill(Color.primary.opacity(0.18)).frame(width: 8, height: 8)
-                Circle().fill(Color.primary.opacity(0.18)).frame(width: 8, height: 8)
-                Text(panel.ready ? panel.title : " ")
-                    .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.07)))
-            }
+        VStack(alignment: .leading, spacing: 9) {
+            if model.panels.count > 1 { switcher }
             ZStack {
-                Color.primary.opacity(0.05)
+                Color.primary.opacity(0.06)
                 if panel.ready, let shot = model.shot {
                     // Fill the frame from the top, so no black edges show.
-                    Image(nsImage: shot).resizable().scaledToFill().frame(width: 292, height: 164, alignment: .top)
+                    Image(nsImage: shot).resizable().scaledToFill().frame(width: 294, height: 165, alignment: .top)
                 } else if panel.ready {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "eye.slash").font(.title2).foregroundStyle(.tertiary)
                 }
             }
-            .frame(width: 292, height: 164)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            Text(panel.name.isEmpty ? "Live view (hidden browser)" : "Live view of \(panel.name)").lineLimit(1).font(.system(size: 11)).foregroundStyle(.secondary)
+            .frame(width: 294, height: 165)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Live view of the hidden browser: \(panel.title)")
+            HStack(spacing: 6) {
+                Image(systemName: "globe").font(.system(size: 11))
+                Text(panel.ready ? panel.title : "Live view").font(.system(size: 12)).lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
         }
-        .padding(10)
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.primary.opacity(0.12)))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Live view of the hidden browser: \(panel.title)")
+        .modifier(Sheet())
+    }
+
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                Circle().fill(model.panel == nil ? Color.gray : panel.color).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(heading).font(.system(size: 13.5, weight: .semibold))
+                Spacer()
+                if !panel.task.isEmpty { Text("\(panel.steps) \(panel.steps == 1 ? "step" : "steps"), \(time)").foregroundStyle(.secondary).monospacedDigit().lineLimit(1) }
+            }
+            Text(subheading).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            WorkBar(status: panel.status, finished: !panel.task.isEmpty)
+            if panel.recent.isEmpty && model.panel != nil {
+                Text(working ? "Claude is getting started" : "What Claude does will be listed here.").foregroundStyle(.secondary)
+            }
+            ForEach(panel.recent) { step in
+                HStack(spacing: 7) {
+                    icon(step.state).font(.system(size: 13)).frame(width: 16)
+                    Text(short(step.text)).lineLimit(1).foregroundStyle(step.state == "running" ? .primary : .secondary)
+                }
+                .help(step.text)
+            }
+        }
+        .font(.system(size: 12.5))
+        .modifier(Sheet())
+    }
+
+    // "Open https://site/page" says the page; the site is the same most of the time.
+    private func short(_ text: String) -> String {
+        guard text.hasPrefix("Open http"), let start = text.range(of: "://")?.upperBound else { return text }
+        let address = text[start...]
+        guard let slash = address.firstIndex(of: "/"), address[slash...].count > 1 else { return "Open \(address)" }
+        return "Open \(address[slash...])"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(heading).font(.system(size: 15, weight: .semibold))
-                    Text(subheading).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .medium))
-                        .frame(width: 24, height: 24).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
-                .accessibilityLabel("Close")
-            }
-
-            if model.panels.count > 1 { switcher }
-
+        VStack(alignment: .leading, spacing: 10) {
+            header.padding(.horizontal, 2).padding(.bottom, 2)
+            logo
             preview
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text(panel.task.isEmpty ? "No steps yet" : panel.steps == 1 ? "1 step" : "\(panel.steps) steps").fontWeight(.medium)
-                    Spacer()
-                    if !panel.task.isEmpty { Text(time).foregroundStyle(.secondary).monospacedDigit() }
-                }
-                WorkBar(status: panel.status, finished: !panel.task.isEmpty)
-            }
-            .font(.system(size: 13))
-
-            VStack(alignment: .leading, spacing: 8) {
-                if panel.recent.isEmpty {
-                    Text(working ? "Claude is getting started" : "What Claude does will be listed here.").foregroundStyle(.secondary)
-                }
-                ForEach(panel.recent) { step in
-                    HStack(spacing: 7) {
-                        icon(step.state).frame(width: 14)
-                        Text(step.text).lineLimit(1).foregroundStyle(step.state == "running" ? .primary : .secondary)
-                    }
-                }
-            }
-            .font(.system(size: 13))
+            progress
 
             if !model.problem.isEmpty {
                 Text(model.problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button { Task { await model.takeOver(); if model.problem.isEmpty { close() } } } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "hand.point.up.left")
+                        Image(systemName: "hand.point.up.left.fill")
                         Text("Take over")
-                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .medium))
                     }
                 }
+                .buttonStyle(CardButton(main: true))
                 .disabled(!panel.ready)
                 if panel.status == "paused" {
-                    Button { Task { await model.act("continue") } } label: { Label("Continue", systemImage: "play") }
-                        .disabled(!panel.ready || !panel.connected)
+                    Button { Task { await model.act("continue") } } label: { Label("Continue", systemImage: "play.fill") }
+                        .buttonStyle(CardButton()).disabled(!panel.ready || !panel.connected)
                 } else {
-                    Button { Task { await model.act("pause") } } label: { Label("Pause", systemImage: "pause") }
-                        .disabled(panel.status != "running")
+                    Button { Task { await model.act("pause") } } label: { Label("Pause", systemImage: "pause.fill") }
+                        .buttonStyle(CardButton()).disabled(panel.status != "running")
                 }
             }
-            .buttonStyle(CardButton())
             .disabled(model.busy)
-
-            HStack {
-                Button("Open control page") { model.openPage(); close() }.disabled(model.panel == nil)
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
-            }
-            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
         }
-        .padding(16)
+        .padding(14)
         .frame(width: 346)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background { if glass { Glass() } else { Color(nsColor: .windowBackgroundColor) } }
     }
 
     @ViewBuilder private func icon(_ state: String) -> some View {
         switch state {
         case "running": Image(systemName: "circle.dotted").foregroundStyle(.blue)
-        case "failed": Image(systemName: "xmark").foregroundStyle(.red)
-        case "stopped": Image(systemName: "pause").foregroundStyle(.secondary)
-        default: Image(systemName: "checkmark").foregroundStyle(.green)
+        case "failed": Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+        case "stopped": Image(systemName: "pause.circle.fill").foregroundStyle(.secondary)
+        default: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         }
     }
 }
@@ -400,7 +483,7 @@ func eyeImage(working: Bool, on button: NSStatusBarButton?) -> NSImage {
     return image
 }
 
-// A plain solid card under the eye, instead of the see-through system popover.
+// A card under the eye.
 final class CardWindow: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -412,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var item: NSStatusItem!
     private var watching: AnyCancellable?
     private var clicks: Any?
+    private var anchor: NSPoint? // top middle of the card, set when it opens
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -419,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.button?.target = self
         item.button?.action = #selector(toggle)
 
-        let host = NSHostingController(rootView: PanelView(model: model) { [weak self] in self?.close() })
+        let host = NSHostingController(rootView: PanelView(model: model, close: { [weak self] in self?.close() }))
         host.sizingOptions = .preferredContentSize
         card = CardWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         card.contentViewController = host
@@ -449,21 +533,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 toggle()
                 try? await Task.sleep(for: .seconds(1.5))
                 let screen = card.screen?.visibleFrame ?? .zero
+                let top = card.frame.maxY
+                let keyFirst = card.isKeyWindow
+                model.problem = "A line that makes the card taller"
+                try? await Task.sleep(for: .milliseconds(300))
+                model.problem = ""
+                try? await Task.sleep(for: .milliseconds(300))
+                print("keyAtOpen=\(keyFirst) keyLater=\(card.isKeyWindow) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
+                print("window=\(card.windowNumber) topStays=\(card.frame.maxY == top)")
+                fflush(stdout)
+                try? await Task.sleep(for: .seconds(1.5))
                 print("shown=\(card.isVisible) key=\(card.isKeyWindow) size=\(card.frame.size) onScreen=\(screen.contains(card.frame)) gapBelowMenuBar=\(screen.maxY - card.frame.maxY)")
-                toggle()
+                // Escape, as if pressed in the card.
+                if let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) { _ = card.performKeyEquivalent(with: esc) }
+                print("closedByEscape=\(!card.isVisible)")
+                if card.isVisible { toggle() }
                 print("closed=\(!card.isVisible)")
                 exit(0)
             }
         }
     }
 
-    // Right under the eye, kept inside the screen.
+    // Right under the eye, kept inside the screen. The place is chosen once, when
+    // the card opens: the menu bar, and the eye with it, may move or hide later.
     private func place() {
-        guard let button = item.button, let bar = button.window, let screen = bar.screen ?? NSScreen.main else { return }
-        let eye = bar.convertToScreen(button.convert(button.bounds, to: nil))
-        let area = screen.visibleFrame
-        let x = min(max(eye.midX - card.frame.width / 2, area.minX + 8), area.maxX - card.frame.width - 8)
-        card.setFrameTopLeftPoint(NSPoint(x: x, y: min(eye.minY, area.maxY) - 6))
+        if anchor == nil {
+            guard let button = item.button, let bar = button.window, let screen = bar.screen ?? NSScreen.main else { return }
+            let eye = bar.convertToScreen(button.convert(button.bounds, to: nil))
+            let area = screen.visibleFrame
+            let half = card.frame.width / 2
+            // In full screen the visible area runs under the menu bar, so leave room for it.
+            let top = min(eye.minY, area.maxY, screen.frame.maxY - NSStatusBar.system.thickness)
+            anchor = NSPoint(x: min(max(eye.midX, area.minX + half + 8), area.maxX - half - 8), y: top - 6)
+        }
+        if let anchor { card.setFrameTopLeftPoint(NSPoint(x: anchor.x - card.frame.width / 2, y: anchor.y)) }
+    }
+
+    // While an app is full screen, macOS hides the menu bar as soon as the
+    // pointer leaves it, unless a menu is open. This says one is, as menus do.
+    private func holdMenuBar(_ on: Bool) {
+        let name = "com.apple.HIToolbox.\(on ? "begin" : "end")MenuTrackingNotification"
+        DistributedNotificationCenter.default().postNotificationName(.init(name), object: nil, userInfo: nil, deliverImmediately: true)
+        item.button?.highlight(on)
     }
 
     @objc private func toggle() {
@@ -476,8 +587,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Keep looking at one sandbox while the card is open.
         Task { await model.refresh(); model.picked = model.panel?.id; await model.refreshShot() }
         card.layoutIfNeeded()
+        anchor = nil
         place()
         card.makeKeyAndOrderFront(nil)
+        holdMenuBar(true)
+        // The button takes its highlight away again when the click ends.
+        DispatchQueue.main.async { [weak self] in if self?.card.isVisible == true { self?.item.button?.highlight(true) } }
         clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.closeUnlessOnEye() }
         }
@@ -491,10 +606,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func close() {
+        if card.isVisible { holdMenuBar(false) }
         model.isOpen = false
         card.orderOut(nil)
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
+    }
+
+    // Never leave the menu bar held when quitting from the open card.
+    func applicationWillTerminate(_ note: Notification) {
+        if card.isVisible { holdMenuBar(false) }
     }
 
     // The card grows and shrinks with its content; keep its top edge in place.
@@ -504,7 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-// "--check <file.png> [pause | continue | dark] [box=<id>]" does that action, draws the panel
+// "--check <file.png> [pause | continue | dark | hover] [box=<id>]" does that action, draws the panel
 // into a picture and quits. It is there to test the panel without clicking.
 @MainActor
 func check(_ args: [String]) async {
@@ -513,7 +634,7 @@ func check(_ args: [String]) async {
     if let box = args.first(where: { $0.hasPrefix("box=") }) { await model.pick(String(box.dropFirst(4))) }
     if args.count > 1, args[1] == "pause" || args[1] == "continue" { await model.act(args[1]) }
     await model.refreshShot()
-    let view = NSHostingView(rootView: PanelView(model: model))
+    let view = NSHostingView(rootView: PanelView(model: model, glass: false, overLogo: args.contains("hover")))
     if args.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
     view.frame = NSRect(origin: .zero, size: view.fittingSize)
     let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
