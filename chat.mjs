@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { splitBugs } from './bugs.mjs';
 import { lastMessages, listSessions } from './sessions.mjs';
 
 const MCP_PACKAGE = '@playwright/mcp@0.0.88';
@@ -34,6 +35,11 @@ const SYSTEM_PROMPT = `You control a hidden web browser for the user, who watche
 - Never type on a sign-in page and never enter or repeat passwords, codes or keys. Ask the user to turn on "Take over", sign in, and then press Continue.
 - Before deleting something, paying, or sending something to other people, ask first, unless the user clearly asked for exactly that.
 - Never close the last tab.
+- When the user asked you to check or test something and you found things that do not work, also record each one for their bug list. Record only faults you saw twice, not guesses or things that may be intended. While the fault is on screen, take a screenshot with browser_take_screenshot, giving a new filename such as bug-logs-error.png. Then end your final reply with one block in exactly this form, valid JSON, which the user sees as a list and not as text:
+\`\`\`bugs
+[{"title": "short summary", "page": "full address", "steps": "1. ...\\n2. ...", "expected": "...", "actual": "...", "screenshot": "bug-logs-error.png"}]
+\`\`\`
+  Leave the block out if there are none. Nothing is sent anywhere until the user has looked at the list.
 - Reply in short plain text. Use simple lists if they help, but no headings or tables. Say plainly when something failed or was not checked.`;
 
 const CARRIED_ON = `[This chat continues an earlier Claude Code session in the Shadow Browser prompt box. Only the browser tools work here: no files and no terminal. Do not pick up unfinished work from before unless asked to below.]\n\n`;
@@ -119,7 +125,7 @@ function decodeImage(dataUrl) {
   return { type: m[1], bytes, base64: m[2] };
 }
 
-export async function createChat({ dataDir, cdpUrl, activeTab }) {
+export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   const file = path.join(dataDir, 'chat.json');
   const imageDir = path.join(dataDir, 'images');
   const workDir = path.join(dataDir, 'work'); // empty folder Claude runs in
@@ -447,7 +453,15 @@ export async function createChat({ dataDir, cdpUrl, activeTab }) {
         }
       } else if (msg.type === 'assistant') {
         for (const block of msg.message?.content || []) {
-          if (block.type === 'text' && block.text.trim()) add('text', { text: block.text.trim() });
+          if (block.type === 'text' && block.text.trim()) {
+            const { words, bugs } = splitBugs(block.text);
+            if (words) add('text', { text: words });
+            if (bugs.length) {
+              onBugs(bugs, [workDir, path.join(workDir, 'output')])
+                .then(() => note(bugs.length === 1 ? '1 bug was added to the list below.' : `${bugs.length} bugs were added to the list below.`))
+                .catch((err) => note(`The bugs could not be added to the list: ${err.message}`, 'bad'));
+            }
+          }
           if (block.type === 'tool_use') {
             if (chat.task) chat.task.steps += 1;
             steps.set(block.id, add('step', { text: describe(block.name, block.input), state: 'running' }));
@@ -626,6 +640,17 @@ export async function createChat({ dataDir, cdpUrl, activeTab }) {
         clearInterval(beat);
         watchers.delete(res);
       });
+    },
+
+    announce: emit,
+
+    // For an upload with the connected account.
+    async accountInUse() {
+      const folder = folderOf(chat.accountId);
+      const info = chat.connected ? await readLogin(folder) : {};
+      if (!info.loggedIn) throw userError('Press Connect Claude first.');
+      checkPlan(info);
+      return { email: info.email, env: cleanEnv(folder) };
     },
 
     // What the menu bar panel shows.

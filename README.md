@@ -12,6 +12,9 @@ focus from your mouse and keyboard.
 | `start.sh` | Starts the fake screen, the live view, the control port and the browser |
 | `server.mjs` | Small helper that serves the control page, runs its buttons, and lets the website connect |
 | `chat.mjs` | The prompt box: runs Claude Code with browser tools only |
+| `bugs.mjs` | The list of bugs Claude found |
+| `google.mjs`, `upload-guard.mjs` | Uploads reviewed bugs to Google, and nothing else |
+| `prompts.mjs` | Saved prompts, with three to start from |
 | `sessions.mjs` | Finds earlier Claude Code sessions to continue |
 | `public/index.html` | The control page |
 | `menubar/` | The menu bar panel, a small Mac app |
@@ -120,6 +123,21 @@ and sign in on the Claude page that opens. If that page is already signed in to
 the wrong account, switch there first. Added accounts have their own login in
 `~/.shadow-browser/accounts` and the Mac's Keychain, so the account used in
 Terminal does not change. Switching starts a new chat.
+
+**Saved prompts** sit above the text box. Click one to run it on the page that
+is open, or the pencil to edit or delete it. To keep a prompt that worked, point
+at it in the chat and click **Save this prompt**. Three view-only checks are
+there to start from: Find broken pages, Check this page and Compare regions.
+Saved prompts are kept in `~/.shadow-browser/prompts.json`.
+
+**Bugs found**: when a check finds something that does not work, it appears in a
+list under the chat with its steps and a screenshot. Untick what is wrong or
+private, then click **Upload**. The bugs become rows in a Google Sheet called
+"Shadow Browser bugs", and the screenshots go to a Drive folder of the same
+name, both made on the first upload and private to you. This uses the Google
+Drive and Google Sheets connectors of the connected Claude account (claude.ai,
+Settings, Connectors). The Claude that reads web pages cannot reach them: the
+upload is a separate run that may only make the exact calls it is given.
 
 **Continue a session** lists the Claude Code sessions on this Mac that belong to
 the connected account, from Terminal or from earlier chats here. Picking one

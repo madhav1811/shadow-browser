@@ -18,7 +18,10 @@ import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/pr
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBugs } from './bugs.mjs';
 import { createChat } from './chat.mjs';
+import { createGoogle } from './google.mjs';
+import { createPrompts } from './prompts.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SHADOW_UI_PORT || 6090);
@@ -750,9 +753,54 @@ const SELF_ONLY = new Set(['unpair-all', 'wipe', 'shortcut-wipe', 'shortcut-dele
 // ---------- The prompt box ----------
 // Served to the control page only. A paired website never reaches this.
 
-const chat = await createChat({ dataDir: DATA, cdpUrl: CDP, activeTab });
+const chat = await createChat({
+  dataDir: DATA, cdpUrl: CDP, activeTab,
+  async onBugs(found, folders) {
+    const volume = await currentVolume();
+    const sandbox = (await loadShortcuts()).find((s) => volumeOf(s) === volume)?.name || '';
+    await bugs.add(found, { sandbox, folders });
+  },
+});
+const bugs = await createBugs({ dataDir: DATA, changed: () => chat.announce({ type: 'bugs' }) });
+const google = createGoogle({ dataDir: DATA });
+let uploading = false;
+
+async function uploadBugs(body) {
+  if (uploading) throw userError('An upload is already running.');
+  const ids = Array.isArray(body.ids) ? body.ids : [];
+  const noShot = Array.isArray(body.noShot) ? body.noShot : [];
+  const chosen = bugs.list().filter((b) => ids.includes(b.id) && !b.uploaded).slice(0, 30);
+  if (!chosen.length) throw userError('Tick at least one bug.');
+  uploading = true;
+  chat.announce({ type: 'bugs' });
+  try {
+    const { email, env } = await chat.accountInUse();
+    const list = chosen.map((b) => ({ ...b, shot: b.shot && !noShot.includes(b.id) ? bugs.shotOf(b.id) : '', shotLink: noShot.includes(b.id) ? '' : b.shotLink }));
+    await google.upload(list, { email, env, workDir: path.join(DATA, 'uploads') }, (id, fields) => bugs.update(id, fields));
+    const missed = list.filter((b) => b.shotProblem).length;
+    return { count: list.length, missed };
+  } catch (err) {
+    console.error(`${new Date().toISOString()} Upload failed: ${err.message}`);
+    throw err;
+  } finally {
+    uploading = false;
+    chat.announce({ type: 'bugs' });
+  }
+}
+
+const prompts = await createPrompts({ dataDir: DATA });
 
 const chatActions = {
+  async bugs() {
+    const email = await chat.accountInUse().then((a) => a.email, () => '');
+    return { bugs: bugs.list(), uploading, links: await google.places(email) };
+  },
+  'bugs-upload': (body) => uploadBugs(body),
+  'bugs-clear': () => bugs.clearUploaded(),
+  'bug-delete': (body) => bugs.remove(String(body.id || '')),
+  prompts: () => prompts.list(),
+  'prompt-save': (body) => prompts.save(body),
+  'prompt-delete': (body) => prompts.remove(body),
   send: (body) => chat.send(body),
   continue: () => chat.resume(),
   stop: () => chat.stop('user'),
@@ -795,6 +843,17 @@ async function handleChat(req, res, pathname) {
     const shot = await cdp((send) => send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }));
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
     res.end(Buffer.from(shot.data, 'base64'));
+    return;
+  }
+  if (req.method === 'GET' && name.startsWith('bug-image/')) {
+    const id = name.slice('bug-image/'.length);
+    const bytes = bugs.list().some((b) => b.id === id && b.shot) && await readFile(bugs.shotOf(id)).catch(() => null);
+    if (!bytes) {
+      json(res, 404, { error: 'That image is gone.' });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(bytes);
     return;
   }
   if (req.method === 'GET' && name.startsWith('image/')) {

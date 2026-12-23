@@ -399,6 +399,7 @@
     border: 0; background: none; padding: 0;
     color: var(--accent); font-size: 13px; font-weight: 600;
   }
+  a.text-btn { text-decoration: none; }
   .text-btn:hover:not(:disabled) { text-decoration: underline; }
 
   .shortcut-form { display: none; flex-direction: column; gap: 8px; margin-top: 12px; }
@@ -488,6 +489,36 @@
   .accounts .hint { margin: 2px 0 0; }
   .connect { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
   .connect p { flex: 1; min-width: 240px; margin: 0; font-size: 14px; color: var(--muted); }
+  .saved { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+  .saved .label { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+  .chip { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); }
+  .chip:hover, .chip:focus-within { border-color: var(--accent); background: var(--accent-soft); }
+  .chip button { border: 0; background: none; font-size: 13px; }
+  .chip .run { padding: 4px 4px 4px 12px; font-weight: 600; border-radius: 999px 0 0 999px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip .edit { display: grid; place-items: center; padding: 5px 10px 5px 5px; color: var(--muted); border-radius: 0 999px 999px 0; }
+  .chip .edit:hover { color: var(--text); }
+  .prompt-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+  .prompt-form input { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--surface-2); font-size: 14px; }
+  .prompt-form textarea { margin-top: 0; min-height: 130px; max-height: 340px; resize: vertical; }
+  .prompt-form .actions { display: flex; align-items: center; gap: 8px; }
+  .msg.user .keep { display: block; margin: 4px 0 0 auto; font-size: 12px; opacity: 0; }
+  .msg.user:hover .keep, .msg.user .keep:focus-visible { opacity: 1; }
+  @media (hover: none) { .msg.user .keep { opacity: 1; } }
+  .bugs { padding: 14px 16px 16px; }
+  .bug { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .bug:first-child { border-top: 0; }
+  .bug > input { margin-top: 4px; }
+  .bug .about { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .bug .about strong { display: block; }
+  .bug .about small { display: block; font-size: 12.5px; color: var(--muted); }
+  .bug dl { margin: 8px 0 0; font-size: 13px; }
+  .bug dt { color: var(--muted); }
+  .bug dd { margin: 0 0 6px; white-space: pre-wrap; }
+  .bug summary { font-size: 13px; color: var(--accent); cursor: pointer; margin-top: 4px; }
+  .bug .side { flex: none; width: 150px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 12.5px; }
+  .bug .side img { display: block; max-width: 150px; max-height: 95px; border-radius: 8px; border: 1px solid var(--border); }
+  .bug .side label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .bug-list { margin: 6px 0 4px; }
   .chat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 
   /* ---------- Dialog and toast ---------- */
@@ -594,6 +625,17 @@
         <button class="btn" id="connectCancel" type="button" hidden>Cancel</button>
         <button class="btn primary" id="connect" type="button">Connect Claude</button>
       </div>
+      <div class="saved" id="saved" role="group" aria-label="Saved prompts" hidden></div>
+      <form class="prompt-form" id="promptForm" autocomplete="off" hidden>
+        <input id="promptName" type="text" maxlength="60" placeholder="Name, for example Check alarms" aria-label="Prompt name">
+        <textarea id="promptText" maxlength="20000" placeholder="What Claude should do" aria-label="Prompt text"></textarea>
+        <div class="actions">
+          <button class="btn small danger" id="promptDelete" type="button">Delete</button>
+          <span class="spacer"></span>
+          <button class="btn small" id="promptCancel" type="button">Cancel</button>
+          <button class="btn small primary" type="submit">Save prompt</button>
+        </div>
+      </form>
       <form id="chatForm" hidden>
         <div class="thumbs" id="chatThumbs"></div>
         <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do in the hidden browser. You can paste or drop images here."></textarea>
@@ -607,6 +649,21 @@
           <button class="btn small primary" id="chatSend" type="submit">Send</button>
         </div>
       </form>
+    </section>
+
+    <section class="card bugs" id="bugs" aria-label="Bugs found" hidden>
+      <div class="chat-head">
+        <h3>Bugs found</h3>
+        <span class="chat-status" id="bugStatus" role="status"></span>
+        <a class="text-btn" id="bugSheet" target="_blank" rel="noopener noreferrer" hidden>Open sheet</a>
+        <a class="text-btn" id="bugFolder" target="_blank" rel="noopener noreferrer" hidden>Open folder</a>
+        <button class="text-btn" id="bugClear" type="button">Clear uploaded</button>
+      </div>
+      <div class="bug-list" id="bugList"></div>
+      <div class="chat-bar">
+        <p class="hint" style="flex:1;margin:0">Look at each screenshot first: it can show names or account numbers. Untick what should not be uploaded.</p>
+        <button class="btn small primary" id="bugUpload" type="button">Upload</button>
+      </div>
     </section>
     </div>
 
@@ -717,7 +774,11 @@
     wipeOneDialog: $('wipeOneDialog'), wipeOneText: $('wipeOneText'),
     wipeOneCancel: $('wipeOneCancel'), wipeOneConfirm: $('wipeOneConfirm'),
     chat: $('chat'), chatStatus: $('chatStatus'), chatNew: $('chatNew'), chatLog: $('chatLog'),
-    chatWho: $('chatWho'), sessions: $('sessions'), sessionsOpen: $('sessionsOpen'), accounts: $('accounts'), accountsOpen: $('accountsOpen'), chatOff: $('chatOff'), connectBox: $('connectBox'), connectText: $('connectText'),
+    chatWho: $('chatWho'), bugs: $('bugs'), bugStatus: $('bugStatus'), bugSheet: $('bugSheet'), bugFolder: $('bugFolder'),
+    bugClear: $('bugClear'), bugList: $('bugList'), bugUpload: $('bugUpload'),
+    saved: $('saved'), promptForm: $('promptForm'), promptName: $('promptName'), promptText: $('promptText'),
+    promptDelete: $('promptDelete'), promptCancel: $('promptCancel'),
+    sessions: $('sessions'), sessionsOpen: $('sessionsOpen'), accounts: $('accounts'), accountsOpen: $('accountsOpen'), chatOff: $('chatOff'), connectBox: $('connectBox'), connectText: $('connectText'),
     connect: $('connect'), connectCancel: $('connectCancel'),
     chatForm: $('chatForm'), chatThumbs: $('chatThumbs'), chatText: $('chatText'),
     chatAttach: $('chatAttach'), chatView: $('chatView'), chatFile: $('chatFile'),
@@ -1187,6 +1248,8 @@
     els.chatWho.hidden = !on || !chatOnline;
     els.connectBox.hidden = on && chatOnline;
     els.chatForm.hidden = !on || !chatOnline;
+    els.saved.hidden = !on || !chatOnline;
+    if (!on || !chatOnline) els.promptForm.hidden = true;
     els.chatOff.hidden = !on || !chatOnline;
     els.connect.disabled = !chatOnline || account.state !== 'off';
     renderAccounts(working);
@@ -1202,6 +1265,7 @@
     if (els.connectText.textContent !== why) els.connectText.textContent = why;
 
     const canSend = ready && chatOnline && on && !working;
+    renderSaved(canSend);
     els.chatSend.hidden = working;
     els.chatSend.disabled = !canSend || !(els.chatText.value.trim() || attached.length);
     els.chatStop.hidden = !working;
@@ -1211,6 +1275,200 @@
     els.chatView.disabled = !ready;
     els.chatNew.disabled = sending || !els.chatLog.childElementCount;
   }
+
+  // ---------- Bugs found ----------
+
+  let bugs = [];
+  let bugLinks = {};
+  let bugsUploading = false;
+  let bugsDrawn = '';
+  const unticked = new Set();   // bugs not to upload
+  const noShot = new Set();     // bugs to upload without their screenshot
+
+  async function loadBugs() {
+    const found = await chatDo('bugs');
+    if (!found) return;
+    bugs = found.bugs;
+    bugLinks = found.links;
+    bugsUploading = found.uploading;
+    renderBugs();
+  }
+
+  function tick(label, on, change) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = on;
+    box.disabled = bugsUploading;
+    box.setAttribute('aria-label', label);
+    box.addEventListener('change', () => { change(box.checked); renderBugs(); });
+    return box;
+  }
+
+  function renderBugs() {
+    const waiting = bugs.filter((b) => !b.uploaded);
+    const chosen = waiting.filter((b) => !unticked.has(b.id));
+    els.bugs.hidden = !bugs.length;
+    els.bugUpload.textContent = bugsUploading ? 'Uploading' : `Upload ${chosen.length} ${chosen.length === 1 ? 'bug' : 'bugs'}`;
+    els.bugUpload.disabled = bugsUploading || !chosen.length || account.state !== 'on';
+    els.bugUpload.title = account.state === 'on' ? 'Adds them to the "Shadow Browser bugs" sheet in Google Drive' : 'Connect Claude first';
+    els.bugStatus.textContent = bugsUploading ? 'Uploading to Google Drive' : waiting.length ? `${waiting.length} to look over` : 'All uploaded';
+    els.bugStatus.dataset.tone = bugsUploading ? 'busy' : waiting.length ? '' : 'ok';
+    els.bugClear.hidden = bugsUploading || waiting.length === bugs.length;
+    for (const [el, url] of [[els.bugSheet, bugLinks.sheet], [els.bugFolder, bugLinks.folder]]) {
+      el.hidden = !url;
+      if (url) el.href = url;
+    }
+
+    const key = JSON.stringify([bugs, bugsUploading, [...unticked], [...noShot]]);
+    if (key === bugsDrawn) return;
+    bugsDrawn = key;
+    const open = new Set([...els.bugList.querySelectorAll('details[open]')].map((d) => d.dataset.id));
+    els.bugList.replaceChildren(...[...bugs].reverse().map((b) => {
+      const row = document.createElement('div');
+      row.className = 'bug';
+      if (!b.uploaded) row.append(tick(`Upload ${b.title}`, !unticked.has(b.id), (on) => (on ? unticked.delete(b.id) : unticked.add(b.id))));
+
+      const about = document.createElement('div');
+      about.className = 'about';
+      const title = document.createElement('strong');
+      title.textContent = b.title;
+      const where = document.createElement('small');
+      where.textContent = [b.found, b.sandbox, b.page].filter(Boolean).join(' \u00b7 ');
+      const more = document.createElement('details');
+      more.dataset.id = b.id;
+      more.open = open.has(b.id);
+      const summary = document.createElement('summary');
+      summary.textContent = 'Details';
+      const list = document.createElement('dl');
+      for (const [name, value] of [['Steps', b.steps], ['Expected', b.expected], ['Actual', b.actual]]) {
+        if (!value) continue;
+        const dt = document.createElement('dt');
+        dt.textContent = name;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        list.append(dt, dd);
+      }
+      more.append(summary, list);
+      about.append(title, where, more);
+
+      const side = document.createElement('div');
+      side.className = 'side';
+      if (b.shot) {
+        const link = document.createElement('a');
+        link.href = `/api/chat/bug-image/${b.id}`;
+        link.target = '_blank';
+        link.title = 'See it full size';
+        const img = document.createElement('img');
+        img.src = link.href;
+        img.alt = `Screenshot of ${b.title}`;
+        link.append(img);
+        side.append(link);
+        if (!b.uploaded) {
+          const label = document.createElement('label');
+          label.append(tick(`Include the screenshot of ${b.title}`, !noShot.has(b.id), (on) => (on ? noShot.delete(b.id) : noShot.add(b.id))), 'Screenshot');
+          side.append(label);
+        }
+      } else {
+        side.append('No screenshot');
+      }
+      if (b.uploaded) {
+        side.append(badge('Uploaded', 'ok', 'In the Google Sheet'));
+        if (b.shotProblem && !b.shotLink) side.append(badge('Without screenshot', 'warn', b.shotProblem));
+      } else {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'text-btn';
+        del.textContent = 'Delete';
+        del.disabled = bugsUploading;
+        del.setAttribute('aria-label', `Delete ${b.title}`);
+        del.addEventListener('click', () => { if (confirm(`Delete "${b.title}" from this list?`)) chatDo('bug-delete', { id: b.id }); });
+        side.append(del);
+      }
+      row.append(about, side);
+      return row;
+    }));
+  }
+
+  els.bugUpload.addEventListener('click', async () => {
+    const ids = bugs.filter((b) => !b.uploaded && !unticked.has(b.id)).map((b) => b.id);
+    const done = await chatDo('bugs-upload', { ids, noShot: ids.filter((id) => noShot.has(id)) });
+    if (done) toast(done.missed ? `Uploaded, but ${done.missed} without a screenshot.` : 'Uploaded to your Google Sheet.');
+  });
+  els.bugClear.addEventListener('click', () => chatDo('bugs-clear'));
+
+  // ---------- Saved prompts ----------
+
+  let prompts = [];
+  let promptsDrawn = '';
+  let promptId = '';   // the one being edited, '' for a new one
+
+  function renderSaved(canSend) {
+    const key = JSON.stringify([prompts, canSend]);
+    if (key === promptsDrawn) return;
+    promptsDrawn = key;
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = 'Saved prompts';
+    const chips = prompts.map((p) => {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'run';
+      go.textContent = p.name;
+      go.title = p.text;
+      go.disabled = !canSend;
+      go.setAttribute('aria-label', `Run ${p.name}`);
+      // Anything typed or attached below stays there, unsent.
+      go.addEventListener('click', () => chatStart('send', { text: p.text, images: [] }));
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'edit';
+      edit.innerHTML = ICONS.edit;
+      edit.title = `Edit ${p.name}`;
+      edit.setAttribute('aria-label', `Edit ${p.name}`);
+      edit.addEventListener('click', () => openPrompt(p));
+      chip.append(go, edit);
+      return chip;
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'text-btn';
+    add.textContent = 'New prompt';
+    add.addEventListener('click', () => openPrompt({ name: '', text: '' }));
+    els.saved.replaceChildren(label, ...chips, add);
+  }
+
+  function openPrompt(p) {
+    promptId = p.id || '';
+    els.promptName.value = p.name;
+    els.promptText.value = p.text;
+    els.promptDelete.hidden = !promptId;
+    els.promptForm.hidden = false;
+    els.promptName.focus();
+    els.promptName.select();
+  }
+
+  async function changePrompts(action, body) {
+    const result = await chatDo(action, body);
+    if (!result) return false;
+    prompts = result.prompts;
+    renderChat();
+    return true;
+  }
+
+  els.promptForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (await changePrompts('prompt-save', { id: promptId, name: els.promptName.value, text: els.promptText.value })) {
+      els.promptForm.hidden = true;
+      toast('Prompt saved.');
+    }
+  });
+  els.promptCancel.addEventListener('click', () => { els.promptForm.hidden = true; });
+  els.promptDelete.addEventListener('click', async () => {
+    if (!confirm(`Delete the saved prompt "${els.promptName.value}"?`)) return;
+    if (await changePrompts('prompt-delete', { id: promptId })) els.promptForm.hidden = true;
+  });
 
   function listNote(text) {
     const p = document.createElement('p');
@@ -1348,6 +1606,14 @@
     }
     if (item.kind === 'text') richText(el, item.text);
     else el.append(item.text + ({ failed: ' (did not work)', stopped: ' (stopped)' }[item.state] || ''));
+    if (item.kind === 'user' && item.text && item.text !== 'Continue') {
+      const keep = document.createElement('button');
+      keep.type = 'button';
+      keep.className = 'text-btn keep';
+      keep.textContent = 'Save this prompt';
+      keep.addEventListener('click', () => openPrompt({ name: item.text.split('\n')[0].slice(0, 40).trim(), text: item.text }));
+      el.append(keep);
+    }
     return el;
   }
 
@@ -1359,6 +1625,8 @@
     else log.append(drawItem(item));
     if (atEnd || item.kind === 'user') log.scrollTop = log.scrollHeight;
   }
+
+  changePrompts('prompts');
 
   function listen() {
     const events = new EventSource('/api/chat/events');
@@ -1372,6 +1640,7 @@
       if (msg.type === 'item') showItem(msg.item);
       if (msg.status) chatState = msg.status;
       if (msg.account) account = msg.account;
+      if (msg.type === 'bugs' || msg.account) loadBugs();
       renderChat();
     };
     events.onerror = () => {
