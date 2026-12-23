@@ -14,6 +14,9 @@
   },
   "files": [
     "server.mjs",
+    "chat.mjs",
+    "sessions.mjs",
+    "menubar/",
     "public/",
     "Dockerfile",
     "start.sh"

@@ -11,7 +11,10 @@ focus from your mouse and keyboard.
 | `Dockerfile` | Recipe for the container: Chromium plus the helper programs |
 | `start.sh` | Starts the fake screen, the live view, the control port and the browser |
 | `server.mjs` | Small helper that serves the control page, runs its buttons, and lets the website connect |
+| `chat.mjs` | The prompt box: runs Claude Code with browser tools only |
+| `sessions.mjs` | Finds earlier Claude Code sessions to continue |
 | `public/index.html` | The control page |
+| `menubar/` | The menu bar panel, a small Mac app |
 | `website/` | A showcase site that explains the project, with an animated demo |
 
 ## Build and start
@@ -31,7 +34,8 @@ The website can show and steer the hidden browser on your own computer.
 Nothing passes through the website's server: the page talks straight to the
 helper on your Mac.
 
-1. Install the helper once. It runs in the background and starts at login:
+1. Install the helper once. It runs in the background and starts at login,
+   together with the menu bar panel:
 
    ```bash
    node server.mjs install
@@ -47,7 +51,8 @@ missing, it downloads the free public image `ghcr.io/madhav1811/shadow-browser`
 (Apple Silicon and Intel), and if that fails it builds it from this folder.
 Set `SHADOW_IMAGE=none` to always build locally.
 
-To remove the background helper: `node server.mjs uninstall`. To disconnect
+To remove both from the background: `node server.mjs uninstall`. After changing
+or updating the code, run `node server.mjs install` again. To disconnect
 every website: "Disconnect all websites" on the control page.
 
 The website is published at https://madhav1811.github.io/shadow-browser/ and https://shadow-browser-website.vercel.app/.
@@ -84,9 +89,64 @@ Then open `http://localhost:6090`. It gives you:
 - a list of named sandbox links you can add, edit and remove, plus "Save current
   page" (they are saved in `config.local.json`, which stays on your Mac and
   is not part of this repository)
-- Start, Stop and Restart buttons, and a "Wipe saved logins" reset
+- a prompt box, to tell Claude what to do in the hidden browser
+- a separate saved login for each sandbox
+- Start, Stop and Restart buttons, and a "Wipe all saved logins" reset
 
 It needs Node.js 22 or newer and listens on this Mac only.
+
+### Prompt box
+
+Press **Connect Claude** once. It uses the Claude Code on this Mac; if that is
+signed out, the official Claude sign-in page opens in your browser. "Disconnect"
+turns the box off again and leaves Claude Code signed in.
+
+Then type under the live view and press Enter. You can paste, drop or attach images,
+or attach the current view. It needs Claude Code installed and signed in with a
+Claude plan; prompts count toward that plan's limits. It never uses an API key,
+and stops if Claude reports paid extra usage.
+
+- Claude gets browser tools only: no terminal, no files, no code execution.
+- Sending a prompt turns "Take over" off. Turning it on pauses Claude; press
+  Continue when you are done.
+- It works on the control page only, never from a paired website.
+- The chat and its images are kept in `~/.shadow-browser` until you press "New
+  chat". Claude Code also keeps its own transcript in `~/.claude`.
+
+The line under "Ask Claude" shows which account, organization, plan and model
+is connected. At first that is the account Claude Code is signed in to on this
+Mac. To use a different one, click **Accounts**, then **Add another account**,
+and sign in on the Claude page that opens. If that page is already signed in to
+the wrong account, switch there first. Added accounts have their own login in
+`~/.shadow-browser/accounts` and the Mac's Keychain, so the account used in
+Terminal does not change. Switching starts a new chat.
+
+**Continue a session** lists the Claude Code sessions on this Mac that belong to
+the connected account, from Terminal or from earlier chats here. Picking one
+carries on a copy: the original is not changed. Claude remembers the
+conversation but can use only the browser. Chats from claude.ai and sessions
+over 100 MB cannot be continued.
+
+### Menu bar panel
+
+```bash
+node server.mjs menubar
+```
+
+This builds a small Mac app from `menubar/` and opens it (it needs Apple's free
+command line tools: `xcode-select --install`). An eye appears in the menu bar,
+with a green dot while Claude works on something you sent from the prompt box.
+Click it for a small live view, the steps so far, and Take over and Pause
+buttons. The app is kept in `~/.shadow-browser`; run the command again after an
+update.
+
+### Saved logins
+
+Each sandbox you add gets its own login, so two can be signed in as different
+users. Opening a sandbox with another login restarts the hidden browser on it,
+which closes the open tabs. Sandboxes added before this existed keep sharing
+the original login. Passwords are never stored, only the browser's own
+session, and sites that forget you when the browser closes will ask again.
 
 ## Showcase website
 
@@ -119,15 +179,18 @@ Neither door has a password, so keep the `127.0.0.1` part in the run command.
 | Stop it | `docker stop shadow-browser` |
 | Start it again | `docker start shadow-browser` |
 | Rebuild after changing a file | `docker rm -f shadow-browser`, then build and start again |
-| Wipe everything, including saved logins | `docker rm -f shadow-browser && docker volume rm shadow-profile` |
+| Wipe everything, including saved logins | "Wipe all saved logins" on the control page |
 
-Saved logins live in the `shadow-profile` Docker volume, not in this folder,
-so they are never part of this repository.
+Saved logins live in Docker volumes (`shadow-profile`, and `shadow-profile-...`
+for each added sandbox), not in this folder, so they are never part of this
+repository.
 
 ## Status
 
 - [x] Step 1: hidden browser running in Docker
-- [ ] Step 2: connect Claude Code to it
+- [x] Step 2: connect Claude Code to it
 - [ ] Step 3: sandbox login
 - [x] Control page
+- [x] Prompt box
+- [x] A separate login for each sandbox
 - [x] Connect from the website (pairing code, live view, background helper)

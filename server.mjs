@@ -6,34 +6,42 @@
 
 //
 //   node server.mjs             run the helper in this Terminal
-//   node server.mjs install     run it in the background, starting at login (macOS)
-//   node server.mjs uninstall   stop the background helper and remove it
+//   node server.mjs install     run it and the menu bar panel in the background,
+//                               starting at login (macOS)
+//   node server.mjs uninstall   stop both and no longer start them at login
+//   node server.mjs menubar     build the menu bar panel and open it (macOS)
 
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createChat } from './chat.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SHADOW_UI_PORT || 6090);
-const NAME = 'shadow-browser';
-const VOLUME = 'shadow-profile';
-const CDP = 'http://127.0.0.1:9223';
-const CONFIG = path.join(DIR, 'config.local.json');
+// The SHADOW_* names below only matter for running a second, separate copy.
+const NAME = process.env.SHADOW_NAME || 'shadow-browser';
+const VOLUME = process.env.SHADOW_VOLUME || 'shadow-profile'; // the first saved login
+const CDP_PORT = Number(process.env.SHADOW_CDP_PORT || 9223);
+const VIEW_PORT = Number(process.env.SHADOW_VIEW_PORT || 6080);
+const CDP = `http://127.0.0.1:${CDP_PORT}`;
+const CONFIG = process.env.SHADOW_CONFIG || path.join(DIR, 'config.local.json');
+// The prompt box keeps its chat here, outside this (public) repository.
+const DATA = process.env.SHADOW_DATA || path.join(os.homedir(), '.shadow-browser');
 const PAGE = path.join(DIR, 'public', 'index.html');
 
 // An image built from this folder wins. Otherwise the free public image is
 // downloaded, and if that fails it is built here. SHADOW_IMAGE=none skips the download.
-const LOCAL_IMAGE = NAME;
+const LOCAL_IMAGE = 'shadow-browser';
 const REMOTE_IMAGE = process.env.SHADOW_IMAGE === 'none' ? '' : process.env.SHADOW_IMAGE || 'ghcr.io/madhav1811/shadow-browser:latest';
 
-const runArgs = (image) => [
+const runArgs = (image, volume) => [
   'run', '-d', '--name', NAME, '--hostname', NAME, '--init',
-  '-p', '127.0.0.1:9223:9223', '-p', '127.0.0.1:6080:6080',
-  '--shm-size=1g', '-v', `${VOLUME}:/data`,
+  '-p', `127.0.0.1:${CDP_PORT}:9223`, '-p', `127.0.0.1:${VIEW_PORT}:6080`,
+  '--shm-size=1g', '-v', `${volume}:/data`,
   '--restart', 'unless-stopped', image,
 ];
 
@@ -64,14 +72,20 @@ function dockerWith({ timeout = 90_000 }, ...args) {
   });
 }
 
-// 'running' | 'stopped' | 'missing' | 'docker-down'
-async function containerState() {
+// state: 'running' | 'stopped' | 'missing' | 'docker-down'
+// volume: the saved login the container uses ('' when there is no container)
+async function containerInfo() {
   // "container inspect", not plain "inspect": the image has the same name.
-  const r = await docker('container', 'inspect', '-f', '{{.State.Status}}', NAME);
-  if (r.ok) return r.out === 'running' ? 'running' : 'stopped';
-  if (/No such container/i.test(r.err)) return 'missing';
-  return 'docker-down';
+  const format = '{{.State.Status}} {{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}';
+  const r = await docker('container', 'inspect', '-f', format, NAME);
+  if (r.ok) {
+    const [state, volume = ''] = r.out.split(' ');
+    return { state: state === 'running' ? 'running' : 'stopped', volume };
+  }
+  return { state: /No such container/i.test(r.err) ? 'missing' : 'docker-down', volume: '' };
 }
+
+const containerState = async () => (await containerInfo()).state;
 
 // What the helper is busy with during a start, shown on both pages.
 let progress = '';
@@ -117,7 +131,7 @@ async function startContainer() {
       if (state === 'missing') {
         const image = await ensureImage();
         progress = 'Starting the hidden browser';
-        r = await docker(...runArgs(image));
+        r = await docker(...runArgs(image, await chosenVolume()));
       } else {
         progress = 'Starting the hidden browser';
         r = await docker('start', NAME);
@@ -129,6 +143,135 @@ async function startContainer() {
     });
   }
   return starting;
+}
+
+// ---------- Saved logins ----------
+// Each saved login is a Docker volume holding one browser profile. A sandbox
+// names the volume it uses; sandboxes saved before this existed all use VOLUME.
+// Only one login is open at a time: switching recreates the container.
+
+const volumeOf = (shortcut) => shortcut.volume || VOLUME;
+
+// The login to use when there is no container to ask.
+async function chosenVolume() {
+  return (await readConfig()).activeVolume || VOLUME;
+}
+
+const currentVolume = async () => (await containerInfo()).volume || chosenVolume();
+
+// Changes to the container run one after another, never at the same time.
+let containerQueue = Promise.resolve();
+function exclusive(work) {
+  const result = containerQueue.then(work);
+  containerQueue = result.catch(() => {});
+  return result;
+}
+
+async function waitForBrowser() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await rawTabs()).length) return;
+    } catch {
+      // Still starting.
+    }
+    await wait(500);
+  }
+  throw new Error('The hidden browser took too long to start.');
+}
+
+// Ask the browser to close itself and wait until it has. Docker's own stop is
+// too abrupt: sign-ins from the last half minute would not be saved.
+async function closeBrowser() {
+  const run = async () => (await docker('container', 'inspect', '-f', '{{.State.Running}} {{.State.StartedAt}}', NAME)).out;
+  const before = await run();
+  if (!before.startsWith('true')) return;
+  try {
+    const version = await (await browserFetch('/json/version')).json();
+    const sock = await openSocket(version.webSocketDebuggerUrl);
+    sock.send('Browser.close', {}, { timeout: 3000 }).catch(() => {});
+    // Docker may start the container again by itself, so watch for either change.
+    for (let i = 0; i < 40 && (await run()) === before; i++) await wait(250);
+    sock.close();
+  } catch {
+    // Not answering: Docker's stop is all that is left.
+  }
+}
+
+async function removeContainer() {
+  await closeBrowser();
+  await docker('stop', '-t', '15', NAME);
+  const r = await docker('rm', '-f', NAME);
+  if (!r.ok && !/No such container/i.test(r.err)) throw new Error(r.err);
+}
+
+async function removeVolume(volume) {
+  const r = await docker('volume', 'rm', volume);
+  if (!r.ok && !/no such volume/i.test(r.err)) throw new Error(r.err);
+  await updateConfig((config) => { if (config.logins) delete config.logins[volume]; });
+}
+
+async function useVolume(volume) {
+  await ensureDocker();
+  const info = await containerInfo();
+  if (info.state === 'missing' || info.volume !== volume) {
+    if (info.state !== 'missing') {
+      progress = 'Switching to the other login';
+      try {
+        await removeContainer();
+      } finally {
+        progress = '';
+      }
+    }
+    await updateConfig((config) => { config.activeVolume = volume; });
+  }
+  await startContainer();
+  await waitForBrowser();
+}
+
+// Delete a saved login. If it is the one in use, the browser restarts on `next`.
+async function wipeVolume(volume, next = volume) {
+  const info = await containerInfo();
+  if (info.state === 'docker-down') throw userError('Docker is not running. Start it and try again.');
+  const inUse = info.volume === volume;
+  if (inUse) await removeContainer();
+  await removeVolume(volume);
+  if (inUse || (await chosenVolume()) === volume) {
+    await updateConfig((config) => { config.activeVolume = next; });
+  }
+  if (inUse && info.state === 'running') await startContainer();
+}
+
+// Work out from the page on screen whether a sandbox needs a sign-in. It is
+// marked signed in only after a sign-in page was seen to give way to it.
+const LOGIN_PAGE = /(^|[^a-z])(log-?in|sign-?in)([^a-z]|$)/i;
+let opened = { volume: '', at: 0 };
+let loginChecked = 0;
+
+async function noteLogin(tab, volume, shortcuts, logins) {
+  if (Date.now() - loginChecked < 4000 || !/^https?:/.test(tab.url)) return;
+  loginChecked = Date.now();
+  const url = new URL(tab.url);
+  const onSandbox = shortcuts.some((s) => volumeOf(s) === volume && new URL(s.url).host === url.host);
+  const justOpened = opened.volume === volume && Date.now() - opened.at < 60_000;
+  if (!onSandbox && !justOpened) return;
+
+  const sock = await openSocket(tab.socket);
+  let password;
+  try {
+    const expression = "document.readyState === 'complete' ? [...document.querySelectorAll('input[type=password]')].some((e) => e.offsetParent) : null";
+    password = (await sock.send('Runtime.evaluate', { expression, returnByValue: true }, { timeout: 1500 })).result.value;
+  } finally {
+    sock.close();
+  }
+  if (typeof password !== 'boolean') return; // still loading
+
+  const loginPage = LOGIN_PAGE.test(url.host + url.pathname);
+  let seen = '';
+  if (loginPage || (justOpened && password)) seen = 'needed';
+  else if (onSandbox && !password && logins[volume] === 'needed') seen = 'done';
+  if (seen && seen !== logins[volume]) {
+    await updateConfig((config) => { config.logins = { ...config.logins, [volume]: seen }; });
+  }
 }
 
 // ---------- Talking to the hidden browser ----------
@@ -311,6 +454,18 @@ async function readConfig() {
   }
 }
 
+// Every change goes through here, one at a time, so none overwrites another.
+let configQueue = Promise.resolve();
+function updateConfig(change) {
+  const result = configQueue.then(async () => {
+    const config = await readConfig();
+    change(config);
+    await writeFile(CONFIG, JSON.stringify(config, null, 2) + '\n');
+  });
+  configQueue = result.catch(() => {});
+  return result;
+}
+
 const newId = () => randomUUID().slice(0, 8);
 
 async function loadShortcuts() {
@@ -319,9 +474,10 @@ async function loadShortcuts() {
 }
 
 async function saveShortcuts(shortcuts) {
-  const config = await readConfig();
-  delete config.sandboxUrl;
-  await writeFile(CONFIG, JSON.stringify({ ...config, shortcuts }, null, 2) + '\n');
+  await updateConfig((config) => {
+    delete config.sandboxUrl;
+    config.shortcuts = shortcuts;
+  });
 }
 
 // Older versions saved one sandbox link. Turn it into the first shortcut.
@@ -364,8 +520,7 @@ async function loadPairings() {
 }
 
 async function savePairings(pairings) {
-  const config = await readConfig();
-  await writeFile(CONFIG, JSON.stringify({ ...config, pairings }, null, 2) + '\n');
+  await updateConfig((config) => { config.pairings = pairings; });
 }
 
 function bearer(req) {
@@ -408,8 +563,21 @@ async function unpair(req, origin) {
 // ---------- Status ----------
 
 async function status({ forSelf = false } = {}) {
-  const [state, shortcuts, pairings] = await Promise.all([containerState(), loadShortcuts(), loadPairings()]);
-  const result = { state, ready: false, url: '', title: '', tabs: [], shortcuts, progress };
+  const [info, config, shortcuts, pairings] = await Promise.all([containerInfo(), readConfig(), loadShortcuts(), loadPairings()]);
+  const { state } = info;
+  const volume = info.volume || config.activeVolume || VOLUME;
+  const logins = config.logins || {};
+  const result = {
+    state, ready: false, url: '', title: '', tabs: [], progress, viewPort: VIEW_PORT,
+    shortcuts: shortcuts.map((s) => ({
+      id: s.id,
+      name: s.name,
+      url: s.url,
+      current: volumeOf(s) === volume,
+      shared: shortcuts.filter((o) => volumeOf(o) === volumeOf(s)).length > 1,
+      login: logins[volumeOf(s)] || '',
+    })),
+  };
   // Only the control page on this Mac may see the pairing code.
   if (forSelf) {
     result.pairCode = pairCode;
@@ -424,6 +592,7 @@ async function status({ forSelf = false } = {}) {
     if (active) {
       result.url = active.url;
       result.title = active.title;
+      noteLogin(active, volume, shortcuts, logins).catch(() => {}); // shown at the next refresh
     }
   } catch {
     // Container is up but the browser is still starting.
@@ -433,12 +602,14 @@ async function status({ forSelf = false } = {}) {
 
 // ---------- HTTP ----------
 
-function readBody(req) {
+function readBody(req, limit = 20_000) {
   return new Promise((resolve, reject) => {
     let data = '';
+    req.setEncoding('utf8');
     req.on('data', (chunk) => {
+      if (data.length > limit) return;
       data += chunk;
-      if (data.length > 20_000) reject(new Error('Request too large.'));
+      if (data.length > limit) reject(userError('That is too large to send.'));
     });
     req.on('end', () => {
       try {
@@ -458,26 +629,42 @@ function json(res, code, body) {
 
 const actions = {
   async start() {
-    await startContainer();
+    await exclusive(startContainer);
   },
   async stop() {
-    const r = await docker('stop', NAME);
-    if (!r.ok && !/No such container/i.test(r.err)) throw new Error(r.err);
+    await chat.stop('browser');
+    await exclusive(async () => {
+      await closeBrowser();
+      const r = await docker('stop', NAME);
+      if (!r.ok && !/No such container/i.test(r.err)) throw new Error(r.err);
+    });
   },
   async restart() {
-    const state = await containerState();
-    if (state === 'running') {
-      const r = await docker('restart', NAME);
-      if (!r.ok) throw new Error(r.err);
-    } else {
-      await startContainer();
-    }
+    await chat.stop('browser');
+    await exclusive(async () => {
+      if ((await containerState()) === 'running') {
+        await closeBrowser();
+        const r = await docker('restart', NAME);
+        if (!r.ok) throw new Error(r.err);
+      } else {
+        await startContainer();
+      }
+    });
   },
+  // Every saved login, for every sandbox.
   async wipe() {
-    await docker('rm', '-f', NAME);
-    const r = await docker('volume', 'rm', VOLUME);
-    if (!r.ok && !/no such volume/i.test(r.err)) throw new Error(r.err);
-    await startContainer();
+    await chat.stop('browser');
+    await exclusive(async () => {
+      const list = await docker('volume', 'ls', '-q');
+      if (!list.ok) throw new Error(list.err);
+      const ours = new Set([VOLUME, ...(await loadShortcuts()).map(volumeOf)]);
+      for (const name of list.out.split('\n')) {
+        if (name.startsWith(`${VOLUME}-`) && /^[0-9a-f]{8}$/.test(name.slice(VOLUME.length + 1))) ours.add(name);
+      }
+      await removeContainer();
+      for (const volume of ours) await removeVolume(volume);
+      await startContainer();
+    });
   },
   async navigate(body) {
     return { url: await navigate(body.url, { inNewTab: !!body.newTab }) };
@@ -509,12 +696,23 @@ const actions = {
   },
   async 'shortcut-open'(body) {
     const shortcut = findShortcut(await loadShortcuts(), body.id);
-    return { url: await navigate(shortcut.url, { inNewTab: !!body.newTab }) };
+    const volume = volumeOf(shortcut);
+    // The page opens before anything else may switch logins, so it can never
+    // load under the wrong one.
+    return exclusive(async () => {
+      if ((await currentVolume()) !== volume) await chat.stop('browser');
+      await useVolume(volume);
+      opened = { volume, at: Date.now() };
+      return { url: await navigate(shortcut.url, { inNewTab: !!body.newTab }) };
+    });
   },
   async 'shortcut-add'(body) {
     const url = cleanUrl(body.url);
     const shortcuts = await loadShortcuts();
-    const shortcut = { id: newId(), name: cleanName(body.name, url), url };
+    const id = newId();
+    // Its own login, unless asked to share the one that is open now.
+    const volume = body.sameLogin ? await currentVolume() : `${VOLUME}-${id}`;
+    const shortcut = { id, name: cleanName(body.name, url), url, volume };
     await saveShortcuts([...shortcuts, shortcut]);
     return { shortcut };
   },
@@ -527,9 +725,19 @@ const actions = {
     return { shortcut };
   },
   async 'shortcut-delete'(body) {
-    const shortcuts = await loadShortcuts();
-    findShortcut(shortcuts, body.id);
-    await saveShortcuts(shortcuts.filter((s) => s.id !== body.id));
+    const volume = volumeOf(findShortcut(await loadShortcuts(), body.id));
+    const others = (await loadShortcuts()).filter((s) => s.id !== body.id);
+    // Its login goes too, unless another sandbox still uses it.
+    if (!others.some((s) => volumeOf(s) === volume)) {
+      if ((await currentVolume()) === volume) await chat.stop('browser');
+      await exclusive(() => wipeVolume(volume, others.length ? volumeOf(others[0]) : VOLUME));
+    }
+    await saveShortcuts((await loadShortcuts()).filter((s) => s.id !== body.id));
+  },
+  async 'shortcut-wipe'(body) {
+    const volume = volumeOf(findShortcut(await loadShortcuts(), body.id));
+    if ((await currentVolume()) === volume) await chat.stop('browser');
+    await exclusive(() => wipeVolume(volume));
   },
   async 'unpair-all'() {
     await savePairings([]);
@@ -537,7 +745,83 @@ const actions = {
 };
 
 // Actions a paired website may not run: only the control page can.
-const SELF_ONLY = new Set(['unpair-all']);
+const SELF_ONLY = new Set(['unpair-all', 'wipe', 'shortcut-wipe', 'shortcut-delete']);
+
+// ---------- The prompt box ----------
+// Served to the control page only. A paired website never reaches this.
+
+const chat = await createChat({ dataDir: DATA, cdpUrl: CDP, activeTab });
+
+const chatActions = {
+  send: (body) => chat.send(body),
+  continue: () => chat.resume(),
+  stop: () => chat.stop('user'),
+  pause: () => chat.stop('pause'),
+  reset: () => chat.reset(),
+  connect: () => chat.connect(),
+  disconnect: () => chat.disconnect(),
+  cancel: () => chat.cancel(),
+  sessions: () => chat.sessions(),
+  'session-use': (body) => chat.carryOn(String(body.id || '')),
+  'account-add': () => chat.addAccount(),
+  'account-use': (body) => chat.useAccount(String(body.id || '')),
+  'account-remove': (body) => chat.removeAccount(String(body.id || '')),
+  // A picture of the page on screen, to attach to a message.
+  async view() {
+    const shot = await cdp((send) => send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }));
+    return { image: `data:image/jpeg;base64,${shot.data}` };
+  },
+};
+
+async function handleChat(req, res, pathname) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') {
+    json(res, 403, { error: 'Forbidden' });
+    return;
+  }
+  const name = pathname.slice('/api/chat/'.length);
+
+  if (req.method === 'GET' && name === 'events') {
+    chat.watch(req, res);
+    return;
+  }
+  // For the menu bar panel.
+  if (req.method === 'GET' && name === 'panel') {
+    const tab = await activeTab().catch(() => null);
+    json(res, 200, { ...chat.panel(), ready: !!tab, title: tab ? tab.title || tab.url : '' });
+    return;
+  }
+  if (req.method === 'GET' && name === 'shot') {
+    const shot = await cdp((send) => send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }));
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    res.end(Buffer.from(shot.data, 'base64'));
+    return;
+  }
+  if (req.method === 'GET' && name.startsWith('image/')) {
+    const image = await chat.image(name.slice('image/'.length));
+    if (!image) {
+      json(res, 404, { error: 'That image is gone.' });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(image.bytes);
+    return;
+  }
+  const isJson = (req.headers['content-type'] || '').startsWith('application/json');
+  if (req.method === 'POST' && isJson && Object.hasOwn(chatActions, name)) {
+    const result = (await chatActions[name](await readBody(req, 36_000_000))) || {};
+    json(res, 200, { ok: true, ...result });
+    return;
+  }
+  json(res, 404, { error: 'Unknown action' });
+}
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    chat.killNow();
+    process.exit(0);
+  });
+}
 
 function allowSite(res, origin) {
   res.setHeader('Access-Control-Allow-Origin', origin);
@@ -601,6 +885,10 @@ async function handleSite(req, res, pathname, origin) {
   json(res, 404, { error: 'Unknown action' });
 }
 
+// Read once, so the page always matches the helper that serves it. Restart the
+// helper to see a changed page.
+const page = await readFile(PAGE);
+
 const server = http.createServer(async (req, res) => {
   // Only answer requests that really come from this page on this Mac.
   if (!ALLOWED_HOSTS.has(req.headers.host || '')) {
@@ -623,20 +911,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      const html = await readFile(PAGE);
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
       });
-      res.end(html);
+      res.end(page);
       return;
     }
 
     if (req.method === 'GET' && pathname === '/api/status') {
       const site = req.headers['sec-fetch-site'];
       json(res, 200, await status({ forSelf: !site || site === 'same-origin' || site === 'none' }));
+      return;
+    }
+
+    if (pathname.startsWith('/api/chat/')) {
+      await handleChat(req, res, pathname);
       return;
     }
 
@@ -668,6 +960,8 @@ const server = http.createServer(async (req, res) => {
 
 const LABEL = 'com.shadowbrowser.helper';
 const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
+const MENU_LABEL = 'com.shadowbrowser.menu';
+const MENU_PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${MENU_LABEL}.plist`);
 const LOG = path.join(os.homedir(), 'Library', 'Logs', 'shadow-browser.log');
 
 function sh(cmd, args) {
@@ -710,27 +1004,97 @@ async function install() {
   const r = await sh('launchctl', ['bootstrap', domain, PLIST]);
   if (!r.ok) throw new Error(`Could not start the background helper: ${r.err}`);
   console.log('Installed. The helper now runs in the background and starts when you log in.');
+  try {
+    await installPanel(domain);
+    console.log('The menu bar panel starts when you log in too.');
+  } catch (err) {
+    console.log(`The menu bar panel was not set up: ${err.message}`); // the helper works without it
+  }
   console.log(`Your pairing code is on the control page: http://localhost:${PORT}`);
   console.log(`Messages go to ${LOG}`);
 }
 
+// No KeepAlive here: when you quit the panel, it stays closed until next login.
+async function installPanel(domain) {
+  const binary = await buildPanel();
+  await writeFile(MENU_PLIST, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${MENU_LABEL}</string>
+  <key>ProgramArguments</key><array><string>${xml(binary)}</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+</dict>
+</plist>
+`);
+  await sh('launchctl', ['bootout', `${domain}/${MENU_LABEL}`]);
+  await sh('pkill', ['-f', binary]);
+  await wait(500);
+  const r = await sh('launchctl', ['bootstrap', domain, MENU_PLIST]);
+  if (!r.ok) throw new Error(r.err);
+}
+
 async function uninstall() {
+  await sh('launchctl', ['bootout', `gui/${process.getuid()}/${MENU_LABEL}`]);
+  await unlink(MENU_PLIST).catch(() => {});
   await sh('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
   await unlink(PLIST).catch(() => {});
-  console.log('Removed. The helper no longer runs in the background.');
+  console.log('Removed. The helper and the menu bar panel no longer run in the background.');
+}
+
+// Build the menu bar panel from source. Nothing is downloaded.
+async function buildPanel() {
+  if (process.platform !== 'darwin') throw new Error('The menu bar panel is only for macOS.');
+  const app = path.join(DATA, 'Shadow Browser.app');
+  const binary = path.join(app, 'Contents', 'MacOS', 'ShadowBrowserMenu');
+  await mkdir(path.dirname(binary), { recursive: true });
+  await writeFile(path.join(app, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.shadowbrowser.menu</string>
+  <key>CFBundleName</key><string>Shadow Browser</string>
+  <key>CFBundleExecutable</key><string>ShadowBrowserMenu</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>ShadowPort</key><integer>${PORT}</integer>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>
+`);
+  console.log('Building the menu bar panel...');
+  const built = await sh('xcrun', ['swiftc', '-O', '-swift-version', '5', '-parse-as-library', '-o', `${binary}.new`, path.join(DIR, 'menubar', 'ShadowBrowserMenu.swift')]);
+  if (!built.ok) throw new Error(`Could not build it. If the tools are missing, run "xcode-select --install".\n${built.err}`);
+  await rename(`${binary}.new`, binary);
+  const signed = await sh('codesign', ['--force', '--sign', '-', app]);
+  if (!signed.ok) throw new Error(signed.err);
+  return binary;
+}
+
+async function menubar() {
+  const binary = await buildPanel();
+  if (process.argv[3] === '--no-open') return;
+  await sh('pkill', ['-f', binary]); // an older copy of this same panel
+  await wait(500);
+  const opened = await sh('open', [path.resolve(binary, '..', '..', '..')]);
+  if (!opened.ok) throw new Error(opened.err);
+  console.log('Open: look for the eye in the menu bar.');
 }
 
 const command = process.argv[2];
-if (command === 'install' || command === 'uninstall') {
+if (command === 'install' || command === 'uninstall' || command === 'menubar') {
   try {
-    await (command === 'install' ? install() : uninstall());
+    await { install, uninstall, menubar }[command]();
     process.exit(0);
   } catch (err) {
     console.error(err.message);
     process.exit(1);
   }
 } else if (command) {
-  console.error(`Unknown command "${command}". Use: node server.mjs [install | uninstall]`);
+  console.error(`Unknown command "${command}". Use: node server.mjs [install | uninstall | menubar]`);
   process.exit(1);
 }
 

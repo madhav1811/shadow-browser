@@ -57,6 +57,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0;
@@ -415,6 +416,80 @@
     background: var(--surface-2); padding: 1px 5px; border-radius: 5px;
   }
 
+  .badge {
+    display: inline-block; margin-top: 3px; margin-right: 4px; padding: 1px 7px;
+    border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--surface-2); color: var(--muted);
+  }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .shortcut.current { border-color: var(--accent); }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
+  .check input { width: auto; height: auto; margin: 3px 0 0; }
+  .check[hidden] { display: none; }
+
+  /* ---------- Prompt box ---------- */
+  .main-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .chat { padding: 14px 16px 16px; }
+  .chat.drop { border-color: var(--accent); background: var(--accent-soft); }
+  .chat-head { display: flex; align-items: center; gap: 12px; min-height: 24px; }
+  .chat-head h3 {
+    margin: 0; font-size: 12px; font-weight: 650;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .chat-status { flex: 1; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .chat-status[data-tone="busy"] { color: var(--accent); }
+  .chat-status[data-tone="ok"] { color: var(--ok); }
+  .chat-status[data-tone="warn"] { color: var(--warn); }
+  .log {
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 420px; overflow-y: auto; margin: 10px 0 12px; padding: 2px;
+  }
+  .log:empty { display: none; }
+  .msg { max-width: 85%; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user {
+    align-self: flex-end; padding: 8px 13px;
+    border-radius: 14px 14px 4px 14px; background: var(--accent-soft);
+  }
+  .msg.text { padding: 2px 0; }
+  .msg code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .msg.note { font-size: 13px; color: var(--muted); }
+  .msg.note.bad { color: var(--bad); }
+  .msg.step { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+  .msg.step::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .msg.step[data-state="running"]::before { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+  .msg.step[data-state="failed"]::before { background: var(--bad); }
+  .msg.step[data-state="stopped"]::before { background: var(--muted); }
+  .msg .pics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .msg .pics:last-child { margin-bottom: 0; }
+  .msg .pics img { max-width: 180px; max-height: 120px; border-radius: 8px; display: block; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .thumbs:empty { display: none; }
+  .thumb { position: relative; }
+  .thumb img { height: 64px; max-width: 130px; object-fit: cover; border-radius: 9px; border: 1px solid var(--border); display: block; }
+  .thumb button {
+    position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0;
+    border-radius: 50%; border: 0; background: var(--text); color: var(--bg); font-size: 13px; line-height: 1;
+  }
+  .chat textarea {
+    display: block; width: 100%; min-height: 60px; max-height: 220px; margin-top: 10px; resize: none;
+    padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px;
+  }
+  .chat textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+  .chat-who { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .accounts { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 12px; }
+  .account { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 11px; padding-right: 12px; }
+  .account.current { border-color: var(--accent); }
+  .account .pick { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 8px 12px; border-radius: 11px; font-size: 13.5px; overflow-wrap: anywhere; }
+  .account .pick:hover:not(:disabled) { background: var(--accent-soft); }
+  .account .pick small { display: block; font-size: 12px; color: var(--muted); }
+  .accounts.scroll { max-height: 320px; overflow-y: auto; padding: 2px; }
+  .accounts .hint { margin: 2px 0 0; }
+  .connect { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+  .connect p { flex: 1; min-width: 240px; margin: 0; font-size: 14px; color: var(--muted); }
+  .chat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+
   /* ---------- Dialog and toast ---------- */
   dialog {
     border: 1px solid var(--border);
@@ -461,6 +536,7 @@
 
   <div class="layout">
 
+    <div class="main-col">
     <main class="card window">
       <div class="tabs" id="tabs" hidden></div>
       <form class="toolbar" id="addressForm" autocomplete="off">
@@ -500,6 +576,40 @@
       </div>
     </main>
 
+    <section class="card chat" id="chat" aria-label="Ask Claude">
+      <div class="chat-head">
+        <h3>Ask Claude</h3>
+        <span class="chat-status" id="chatStatus" role="status"></span>
+        <button class="text-btn" id="sessionsOpen" type="button" aria-expanded="false">Continue a session</button>
+        <button class="text-btn" id="accountsOpen" type="button" aria-expanded="false">Accounts</button>
+        <button class="text-btn" id="chatOff" type="button" hidden>Disconnect</button>
+        <button class="text-btn" id="chatNew" type="button">New chat</button>
+      </div>
+      <p class="chat-who" id="chatWho" hidden></p>
+      <div class="accounts" id="accounts" hidden></div>
+      <div class="accounts scroll" id="sessions" hidden></div>
+      <div class="log" id="chatLog"></div>
+      <div class="connect" id="connectBox">
+        <p id="connectText"></p>
+        <button class="btn" id="connectCancel" type="button" hidden>Cancel</button>
+        <button class="btn primary" id="connect" type="button">Connect Claude</button>
+      </div>
+      <form id="chatForm" hidden>
+        <div class="thumbs" id="chatThumbs"></div>
+        <textarea id="chatText" rows="2" maxlength="20000" aria-label="Message to Claude" placeholder="Tell Claude what to do in the hidden browser. You can paste or drop images here."></textarea>
+        <div class="chat-bar">
+          <button class="btn small" id="chatAttach" type="button">Attach image</button>
+          <button class="btn small" id="chatView" type="button">Attach current view</button>
+          <input id="chatFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+          <span class="spacer"></span>
+          <button class="btn small" id="chatContinue" type="button" hidden>Continue</button>
+          <button class="btn small danger" id="chatStop" type="button" hidden>Stop</button>
+          <button class="btn small primary" id="chatSend" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+    </div>
+
     <aside>
       <section class="card panel">
         <h3>Control</h3>
@@ -523,6 +633,7 @@
         <form class="shortcut-form" id="shortcutForm" autocomplete="off">
           <input id="shortcutName" type="text" maxlength="60" placeholder="Name, for example Sandbox_2" aria-label="Sandbox name">
           <input id="shortcutUrl" type="text" inputmode="url" spellcheck="false" placeholder="Sandbox link, https://..." aria-label="Sandbox link">
+          <label class="check" id="sameLoginRow"><input id="sameLogin" type="checkbox"><span>Use the login that is open now. Leave this off to give it its own.</span></label>
           <div class="actions">
             <button class="btn small" type="button" id="shortcutCancel">Cancel</button>
             <button class="btn small primary" type="submit" id="shortcutSave">Save</button>
@@ -542,8 +653,8 @@
 
       <section class="card panel">
         <h3>Reset</h3>
-        <button class="btn danger block" id="wipe">Wipe saved logins</button>
-        <p class="hint">Signs the hidden browser out of everything and starts it fresh.</p>
+        <button class="btn danger block" id="wipe">Wipe all saved logins</button>
+        <p class="hint">Signs out every sandbox and starts fresh. To wipe just one, use the key button next to it.</p>
       </section>
 
       <section class="card panel">
@@ -560,8 +671,8 @@
 </div>
 
 <dialog id="wipeDialog">
-  <h2>Wipe saved logins?</h2>
-  <p>The hidden browser will be signed out of every site, including your sandbox, and restarted empty. You'll need to sign in again. This can't be undone.</p>
+  <h2>Wipe all saved logins?</h2>
+  <p>Every sandbox will be signed out, and the hidden browser restarted empty. You'll need to sign in to each one again. This can't be undone.</p>
   <div class="actions">
     <button class="btn" id="wipeCancel">Cancel</button>
     <button class="btn solid-danger" id="wipeConfirm">Wipe and restart</button>
@@ -574,6 +685,15 @@
   <div class="actions">
     <button class="btn" id="deleteCancel">Cancel</button>
     <button class="btn solid-danger" id="deleteConfirm">Delete</button>
+  </div>
+</dialog>
+
+<dialog id="wipeOneDialog">
+  <h2>Wipe this login?</h2>
+  <p id="wipeOneText"></p>
+  <div class="actions">
+    <button class="btn" id="wipeOneCancel">Cancel</button>
+    <button class="btn solid-danger" id="wipeOneConfirm">Wipe this login</button>
   </div>
 </dialog>
 
@@ -591,7 +711,15 @@
     take: $('take'), takeHint: $('takeHint'),
     shortcuts: $('shortcuts'), addShortcut: $('addShortcut'), saveCurrent: $('saveCurrent'),
     shortcutForm: $('shortcutForm'), shortcutName: $('shortcutName'), shortcutUrl: $('shortcutUrl'),
-    shortcutCancel: $('shortcutCancel'),
+    shortcutCancel: $('shortcutCancel'), sameLogin: $('sameLogin'), sameLoginRow: $('sameLoginRow'),
+    wipeOneDialog: $('wipeOneDialog'), wipeOneText: $('wipeOneText'),
+    wipeOneCancel: $('wipeOneCancel'), wipeOneConfirm: $('wipeOneConfirm'),
+    chat: $('chat'), chatStatus: $('chatStatus'), chatNew: $('chatNew'), chatLog: $('chatLog'),
+    chatWho: $('chatWho'), sessions: $('sessions'), sessionsOpen: $('sessionsOpen'), accounts: $('accounts'), accountsOpen: $('accountsOpen'), chatOff: $('chatOff'), connectBox: $('connectBox'), connectText: $('connectText'),
+    connect: $('connect'), connectCancel: $('connectCancel'),
+    chatForm: $('chatForm'), chatThumbs: $('chatThumbs'), chatText: $('chatText'),
+    chatAttach: $('chatAttach'), chatView: $('chatView'), chatFile: $('chatFile'),
+    chatContinue: $('chatContinue'), chatStop: $('chatStop'), chatSend: $('chatSend'),
     deleteDialog: $('deleteDialog'), deleteText: $('deleteText'),
     deleteCancel: $('deleteCancel'), deleteConfirm: $('deleteConfirm'),
     start: $('start'), stop: $('stop'), restart: $('restart'), wipe: $('wipe'),
@@ -648,7 +776,7 @@
       reconnect_delay: '1500',
       view_only: String(!takeOver),
     });
-    return `http://${location.hostname}:6080/vnc.html?${params}`;
+    return `http://${location.hostname}:${(last && last.viewPort) || 6080}/vnc.html?${params}`;
   }
 
   function loadView() {
@@ -711,6 +839,7 @@
       el.disabled = !ready;
     }
     els.addShortcut.disabled = !last;
+    renderChat();
     els.saveCurrent.disabled = !ready || !/^https?:/.test(last.url);
     renderShortcuts(ready);
     renderTabs(ready);
@@ -765,10 +894,18 @@
   els.forward.addEventListener('click', () => run('forward'));
   els.reload.addEventListener('click', () => run('reload'));
 
-  els.take.addEventListener('click', () => {
-    takeOver = !takeOver;
+  function setTakeOver(on) {
+    if (takeOver === on) return;
+    takeOver = on;
     if (viewLoaded) loadView();
     render();
+    renderChat();
+  }
+
+  els.take.addEventListener('click', () => {
+    setTakeOver(!takeOver);
+    // One driver at a time: taking over pauses Claude.
+    if (takeOver && chatState === 'running') chatDo('pause');
   });
 
   // ---------- Tabs ----------
@@ -838,12 +975,27 @@
   const ICONS = {
     newtab: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg>',
+    wipe: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg>',
     del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   };
 
   let shortcutsDrawn = '';   // what the list looked like last time it was drawn
   let editingId = null;      // shortcut being edited, or null when adding
   let deletingId = null;
+  let wipingId = null;
+
+  // A sandbox with another login makes the hidden browser restart on that login.
+  function openSandbox(s, newTab) {
+    run('shortcut-open', { id: s.id, newTab }, s.current ? '' : `Opening ${s.name}`);
+  }
+
+  function badge(text, tone, title) {
+    const b = document.createElement('span');
+    b.className = 'badge ' + tone;
+    b.textContent = text;
+    b.title = title;
+    return b;
+  }
 
   function hostOf(url) {
     try {
@@ -883,7 +1035,7 @@
 
     for (const s of list) {
       const row = document.createElement('div');
-      row.className = 'shortcut';
+      row.className = 'shortcut' + (s.current ? ' current' : '');
 
       const open = document.createElement('button');
       open.type = 'button';
@@ -897,19 +1049,28 @@
       host.className = 'host';
       host.textContent = hostOf(s.url);
       open.append(name, host);
+      if (s.current) open.append(badge('In use', '', 'The hidden browser is using this login now'));
+      if (s.login === 'done') open.append(badge('Signed in', 'ok', 'When last seen. The site may have signed out since.'));
+      if (s.login === 'needed') open.append(badge('Needs sign-in', 'warn', 'Open it, turn on Take over and sign in.'));
       // Cmd-click or Ctrl-click opens in a new tab, like a normal browser.
-      open.addEventListener('click', (e) => run('shortcut-open', { id: s.id, newTab: e.metaKey || e.ctrlKey }));
+      open.addEventListener('click', (e) => openSandbox(s, s.current && (e.metaKey || e.ctrlKey)));
 
-      const inTab = miniButton('newtab',`Open ${s.name} in a new tab`, () => run('shortcut-open', { id: s.id, newTab: true }));
+      const inTab = miniButton('newtab',`Open ${s.name} in a new tab`, () => openSandbox(s, true));
       inTab.disabled = !ready;
+      inTab.hidden = !s.current; // another login cannot share this window
 
       row.append(
         open,
         inTab,
         miniButton('edit', `Edit ${s.name}`, () => openShortcutForm(s)),
+        miniButton('wipe', `Wipe the login of ${s.name}`, () => {
+          wipingId = s.id;
+          els.wipeOneText.textContent = `"${s.name}" will be signed out${s.shared ? ', and so will the other sandboxes that share its login' : ''}. Other logins are kept. This can't be undone.`;
+          els.wipeOneDialog.showModal();
+        }),
         miniButton('del', `Delete ${s.name}`, () => {
           deletingId = s.id;
-          els.deleteText.textContent = `"${s.name}" will be removed from this list. The sandbox itself is not affected.`;
+          els.deleteText.textContent = `"${s.name}" will be removed from this list${s.shared ? '. Its login is kept, because another sandbox uses it' : ', and its saved login deleted'}. The sandbox itself is not affected.`;
           els.deleteDialog.showModal();
         }),
       );
@@ -922,6 +1083,8 @@
     const values = shortcut || prefill || { name: '', url: '' };
     els.shortcutName.value = values.name;
     els.shortcutUrl.value = values.url;
+    els.sameLoginRow.hidden = !!shortcut;
+    els.sameLogin.checked = !!prefill; // a page saved from here is already signed in here
     els.shortcutForm.classList.add('open');
     els.shortcutName.focus();
     els.shortcutName.select();
@@ -946,7 +1109,7 @@
     const body = { name: els.shortcutName.value, url: els.shortcutUrl.value };
     const saved = editingId
       ? await run('shortcut-update', { id: editingId, ...body })
-      : await run('shortcut-add', body);
+      : await run('shortcut-add', { ...body, sameLogin: els.sameLogin.checked });
     if (saved) {
       closeShortcutForm();
       toast('Sandbox saved.');
@@ -960,6 +1123,12 @@
     await run('shortcut-delete', { id: deletingId });
   });
 
+  els.wipeOneCancel.addEventListener('click', () => els.wipeOneDialog.close());
+  els.wipeOneConfirm.addEventListener('click', () => {
+    els.wipeOneDialog.close();
+    run('shortcut-wipe', { id: wipingId }, 'Wiping');
+  });
+
   els.start.addEventListener('click', () => run('start', {}, 'Starting'));
   els.coverStart.addEventListener('click', () => run('start', {}, 'Starting'));
   els.stop.addEventListener('click', () => run('stop', {}, 'Stopping'));
@@ -971,6 +1140,375 @@
     els.wipeDialog.close();
     run('wipe', {}, 'Wiping');
   });
+
+  // ---------- Prompt box ----------
+
+  const MAX_IMAGES = 5;
+  let chatState = 'idle';   // idle | running | stopping | paused
+  let chatOnline = false;
+  let accountsShown = false;
+  let sessionsShown = false;
+  let accountsDrawn = '';
+  let account = { state: 'off' };   // off | checking | signing-in | on
+  let sending = false;
+  let attached = [];        // images waiting to be sent, as data URLs
+
+  function renderChat() {
+    const ready = currentKey() === 'ready' && !busy;
+    const working = sending || chatState === 'running' || chatState === 'stopping';
+    let text = '';
+    let tone = '';
+    const on = account.state === 'on';
+    if (!chatOnline) text = 'Helper offline';
+    else if (!on) text = account.state === 'off' ? 'Not connected' : 'Connecting';
+    else if (chatState === 'stopping') text = 'Stopping';
+    else if (working) { text = 'Claude is working'; tone = 'busy'; }
+    else if (chatState === 'paused') {
+      text = takeOver ? 'Paused while you are in control' : 'Paused';
+      tone = 'warn';
+    } else if (!ready) text = 'Start the hidden browser to use this';
+    else { text = 'Connected'; tone = 'ok'; }
+    if (els.chatStatus.textContent !== text) els.chatStatus.textContent = text;
+    els.chatStatus.dataset.tone = tone;
+
+    const who = [account.email, account.org, account.plan && `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`, modelName(account.model)];
+    const whoText = who.filter(Boolean).join(' \u00b7 ');
+    if (els.chatWho.textContent !== whoText) els.chatWho.textContent = whoText;
+    els.chatWho.hidden = !on || !chatOnline;
+    els.connectBox.hidden = on && chatOnline;
+    els.chatForm.hidden = !on || !chatOnline;
+    els.chatOff.hidden = !on || !chatOnline;
+    els.connect.disabled = !chatOnline || account.state !== 'off';
+    renderAccounts(working);
+    if (!on || working) sessionsShown = false;
+    els.sessions.hidden = !sessionsShown;
+    els.sessionsOpen.hidden = !on || !chatOnline;
+    els.sessionsOpen.disabled = working;
+    els.sessionsOpen.setAttribute('aria-expanded', String(sessionsShown));
+    els.connectCancel.hidden = account.state !== 'signing-in';
+    const why = !chatOnline ? 'Restart the helper: run "node server.mjs" in the shadow-browser folder.'
+      : account.state === 'signing-in' ? 'Finish signing in on the Claude page that opened in your browser, then come back here. To use a different account, switch to it on that page first.'
+      : 'Uses the Claude Code on this Mac and your own Claude plan. If you are signed out, the Claude sign-in page opens. Claude can use the hidden browser only.';
+    if (els.connectText.textContent !== why) els.connectText.textContent = why;
+
+    const canSend = ready && chatOnline && on && !working;
+    els.chatSend.hidden = working;
+    els.chatSend.disabled = !canSend || !(els.chatText.value.trim() || attached.length);
+    els.chatStop.hidden = !working;
+    els.chatStop.disabled = chatState !== 'running';
+    els.chatContinue.hidden = chatState !== 'paused' || sending;
+    els.chatContinue.disabled = !canSend;
+    els.chatView.disabled = !ready;
+    els.chatNew.disabled = sending || !els.chatLog.childElementCount;
+  }
+
+  function listNote(text) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = text;
+    els.sessions.replaceChildren(p);
+  }
+
+  function ago(ms) {
+    const minutes = Math.round((Date.now() - ms) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+    return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function drawSessions(list) {
+    listNote(list.length ? "Claude Code sessions on this Mac. You continue a copy, and it replaces the chat below. Long sessions use more of your plan's limit."
+      : 'No earlier Claude Code sessions were found for this account.');
+    for (const s of list) {
+      const row = document.createElement('div');
+      row.className = 'account';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'pick';
+      pick.disabled = s.tooBig;
+      const more = document.createElement('small');
+      more.textContent = [s.place, ago(s.at), s.tooBig && 'too long to continue here'].filter(Boolean).join(' \u00b7 ');
+      pick.append(s.title, more);
+      pick.addEventListener('click', async () => {
+        if (await chatDo('session-use', { id: s.id })) { sessionsShown = false; renderChat(); els.chatText.focus(); }
+      });
+      row.append(pick);
+      els.sessions.append(row);
+    }
+  }
+
+  function renderAccounts(working) {
+    const shown = accountsShown && chatOnline && account.state !== 'signing-in';
+    els.accounts.hidden = !shown;
+    els.accountsOpen.disabled = !chatOnline;
+    els.accountsOpen.setAttribute('aria-expanded', String(shown));
+    const blocked = working || account.state === 'checking';
+    const list = account.all || [];
+    const key = JSON.stringify([list, account.id, account.state, blocked]);
+    if (!shown || key === accountsDrawn) return;
+    accountsDrawn = key;
+
+    const rows = list.map((a) => {
+      const current = a.id === account.id && account.state === 'on';
+      const row = document.createElement('div');
+      row.className = 'account' + (current ? ' current' : '');
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'pick';
+      pick.disabled = blocked || current;
+      pick.append(a.email || 'The account Claude Code uses on this Mac');
+      const more = document.createElement('small');
+      more.textContent = [current && 'In use', a.org, a.plan && `${a.plan} plan`, !a.id && "this Mac's own login"].filter(Boolean).join(' \u00b7 ');
+      pick.append(more);
+      pick.addEventListener('click', async () => {
+        if (await chatDo('account-use', { id: a.id })) { accountsShown = false; renderChat(); }
+      });
+      row.append(pick);
+      if (a.id) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'text-btn';
+        remove.textContent = 'Remove';
+        remove.disabled = blocked;
+        remove.setAttribute('aria-label', `Remove ${a.email}`);
+        remove.addEventListener('click', () => {
+          if (confirm(`Sign ${a.email} out of Shadow Browser and remove it from this list?`)) chatDo('account-remove', { id: a.id });
+        });
+        row.append(remove);
+      }
+      return row;
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn small';
+    add.textContent = 'Add another account';
+    add.disabled = blocked;
+    add.addEventListener('click', async () => {
+      if (await chatDo('account-add')) { accountsShown = false; renderChat(); }
+    });
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = 'Switching starts a new chat. Accounts added here do not change the one you use in Terminal.';
+    els.accounts.replaceChildren(...rows, add, hint);
+  }
+
+  // claude-opus-5-6 -> Opus 5.6
+  function modelName(id) {
+    const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id || '');
+    return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}` : id || '';
+  }
+
+  async function chatDo(action, body) {
+    try {
+      return await post('chat/' + action, body);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  // Plain text, plus **bold** and `code`. Built from text nodes, never HTML.
+  function richText(el, text) {
+    for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/)) {
+      if (!part) continue;
+      const bold = part.length > 4 && part.startsWith('**') && part.endsWith('**');
+      const code = part.length > 2 && part.startsWith('`') && part.endsWith('`');
+      if (!bold && !code) { el.append(part); continue; }
+      const inner = document.createElement(bold ? 'strong' : 'code');
+      inner.textContent = bold ? part.slice(2, -2) : part.slice(1, -1);
+      el.append(inner);
+    }
+  }
+
+  function drawItem(item) {
+    const el = document.createElement('div');
+    el.className = `msg ${item.kind} ${item.tone || ''}`;
+    el.dataset.id = item.id;
+    if (item.state) el.dataset.state = item.state;
+    if (item.images && item.images.length) {
+      const pics = document.createElement('div');
+      pics.className = 'pics';
+      for (const id of item.images) {
+        const img = document.createElement('img');
+        img.src = '/api/chat/image/' + id;
+        img.alt = 'Attached image';
+        pics.append(img);
+      }
+      el.append(pics);
+    }
+    if (item.kind === 'text') richText(el, item.text);
+    else el.append(item.text + ({ failed: ' (did not work)', stopped: ' (stopped)' }[item.state] || ''));
+    return el;
+  }
+
+  function showItem(item) {
+    const log = els.chatLog;
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    const old = log.querySelector(`[data-id="${item.id}"]`);
+    if (old) old.replaceWith(drawItem(item));
+    else log.append(drawItem(item));
+    if (atEnd || item.kind === 'user') log.scrollTop = log.scrollHeight;
+  }
+
+  function listen() {
+    const events = new EventSource('/api/chat/events');
+    events.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      chatOnline = true;
+      if (msg.type === 'all') {
+        els.chatLog.replaceChildren(...msg.items.map(drawItem));
+        els.chatLog.scrollTop = els.chatLog.scrollHeight;
+      }
+      if (msg.type === 'item') showItem(msg.item);
+      if (msg.status) chatState = msg.status;
+      if (msg.account) account = msg.account;
+      renderChat();
+    };
+    events.onerror = () => {
+      chatOnline = false;
+      renderChat();
+      // The browser retries a dropped line by itself, but gives up after an error page.
+      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 3000);
+    };
+  }
+  listen();
+
+  function renderThumbs() {
+    els.chatThumbs.replaceChildren(...attached.map((src, i) => {
+      const box = document.createElement('div');
+      box.className = 'thumb';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = `Image ${i + 1} to send`;
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.textContent = '\u00d7';
+      x.setAttribute('aria-label', `Remove image ${i + 1}`);
+      x.addEventListener('click', () => { attached.splice(i, 1); renderThumbs(); });
+      box.append(img, x);
+      return box;
+    }));
+    renderChat();
+  }
+
+  function attach(src) {
+    if (attached.length >= MAX_IMAGES) { toast(`Attach up to ${MAX_IMAGES} images at a time.`); return; }
+    attached.push(src);
+    renderThumbs();
+  }
+
+  // Shrink big pictures before sending: Claude does not need more detail.
+  async function attachFiles(files) {
+    for (const file of files) {
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+        toast('Only PNG, JPEG, WebP and GIF images can be attached.');
+        continue;
+      }
+      try {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1568 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        attach(canvas.toDataURL('image/jpeg', 0.9));
+      } catch {
+        toast('That image could not be read.');
+      }
+    }
+  }
+
+  function growText() {
+    els.chatText.style.height = 'auto';
+    els.chatText.style.height = Math.min(els.chatText.scrollHeight + 2, 220) + 'px';
+  }
+
+  async function chatStart(action, body) {
+    sending = true;
+    setTakeOver(false); // Claude drives now
+    renderChat();
+    const ok = await chatDo(action, body);
+    sending = false;
+    renderChat();
+    return ok;
+  }
+
+  els.chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (els.chatSend.disabled || els.chatSend.hidden) return;
+    const text = els.chatText.value;
+    const images = attached;
+    els.chatText.value = '';
+    attached = [];
+    growText();
+    renderThumbs();
+    if (!(await chatStart('send', { text, images }))) {
+      // Not sent: put it back, before anything typed since.
+      els.chatText.value = [text, els.chatText.value].filter(Boolean).join('\n');
+      attached = [...images, ...attached].slice(0, MAX_IMAGES);
+      growText();
+      renderThumbs();
+    }
+  });
+  els.chatText.addEventListener('input', () => { growText(); renderChat(); });
+  els.chatText.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      els.chatForm.requestSubmit();
+    }
+  });
+  els.chatText.addEventListener('paste', (e) => {
+    const files = [...e.clipboardData.files];
+    if (files.length) { e.preventDefault(); attachFiles(files); }
+  });
+  els.chat.addEventListener('dragover', (e) => { e.preventDefault(); els.chat.classList.add('drop'); });
+  els.chat.addEventListener('dragleave', (e) => {
+    if (!els.chat.contains(e.relatedTarget)) els.chat.classList.remove('drop');
+  });
+  els.chat.addEventListener('drop', (e) => {
+    e.preventDefault();
+    els.chat.classList.remove('drop');
+    attachFiles([...e.dataTransfer.files]);
+  });
+  els.chatAttach.addEventListener('click', () => els.chatFile.click());
+  els.chatFile.addEventListener('change', () => {
+    attachFiles([...els.chatFile.files]);
+    els.chatFile.value = '';
+  });
+  els.chatView.addEventListener('click', async () => {
+    const shot = await chatDo('view');
+    if (shot) attach(shot.image);
+  });
+  els.connect.addEventListener('click', async () => {
+    if (await chatDo('connect')) els.chatText.focus();
+  });
+  els.connectCancel.addEventListener('click', () => chatDo('cancel'));
+  els.accountsOpen.addEventListener('click', () => { accountsShown = !accountsShown; sessionsShown = false; renderChat(); });
+  els.sessionsOpen.addEventListener('click', async () => {
+    sessionsShown = !sessionsShown;
+    accountsShown = false;
+    if (sessionsShown) {
+      listNote('Looking for sessions...');
+      renderChat();
+      const found = await chatDo('sessions');
+      if (found) drawSessions(found.sessions);
+      else sessionsShown = false;
+    }
+    renderChat();
+  });
+  els.chatOff.addEventListener('click', () => chatDo('disconnect'));
+  els.chatStop.addEventListener('click', () => chatDo('stop'));
+  els.chatContinue.addEventListener('click', () => chatStart('continue'));
+  els.chatNew.addEventListener('click', () => chatDo('reset'));
+
+  // "Take over" in the menu bar panel opens this page already in control.
+  if (new URLSearchParams(location.search).has('takeover')) {
+    history.replaceState(null, '', '/');
+    setTakeOver(true);
+  }
 
   refresh();
   setInterval(refresh, 2000);
