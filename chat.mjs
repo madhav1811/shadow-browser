@@ -117,6 +117,67 @@ function describe(name, input = {}) {
   }
 }
 
+// The 5-hour and weekly limits from one of Claude's reports, as percentages.
+function readLimits(info) {
+  const found = {};
+  for (const [key, name] of [['five', 'five_hour'], ['week', 'seven_day']]) {
+    const limit = info?.unifiedWindows?.[name];
+    if (!Number.isFinite(limit?.utilization)) continue;
+    found[key] = { pct: Math.round(limit.utilization * 100), resets: Number(limit.resetsAt) || 0 };
+  }
+  return Object.keys(found).length ? { ...found, at: Date.now() } : null;
+}
+
+// Ask Claude Code for the same numbers without sending Claude a message, which
+// costs nothing. Older versions do not know these questions: null then.
+function askUsage({ folder, cwd, session }) {
+  return new Promise((resolve) => {
+    const args = [
+      '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+      '--restricted', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', '', '--no-session-persistence',
+    ];
+    if (session) args.push('--resume', session);
+    const answers = {};
+    const child = execFile('claude', args, { cwd, env: cleanEnv(folder), timeout: 20_000, maxBuffer: 20 * 1024 * 1024 }, () => {
+      const limits = {};
+      for (const [key, name] of [['five', 'five_hour'], ['week', 'seven_day']]) {
+        const limit = answers.get_usage?.rate_limits?.[name];
+        const pct = limit?.utilization_precise ?? limit?.utilization;
+        if (Number.isFinite(pct)) limits[key] = { pct: Math.round(pct), resets: Math.round(Date.parse(limit.resets_at) / 1000) || 0 };
+      }
+      const { totalTokens, maxTokens } = answers.get_context_usage || {};
+      resolve({
+        limits: Object.keys(limits).length ? { ...limits, at: Date.now() } : null,
+        used: totalTokens > 0 ? totalTokens : null,
+        window: maxTokens > 0 ? maxTokens : null,
+      });
+    });
+    const waiting = new Set(['get_usage', 'get_context_usage']);
+    let buffer = '';
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        try {
+          const { type, response } = JSON.parse(line);
+          if (type !== 'control_response' || !waiting.delete(response.request_id)) continue;
+          if (response.subtype === 'success') answers[response.request_id] = response.response;
+        } catch {
+          // Not for us.
+        }
+      }
+      if (!waiting.size) child.stdin.end(); // it closes by itself then
+    });
+    child.stdin.on('error', () => {});
+    for (const subtype of waiting) child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: subtype, request: { subtype } })}\n`);
+  });
+}
+
+// How much of the chat Claude read for its latest reply.
+const tokensIn = (usage) =>
+  (usage?.input_tokens || 0) + (usage?.cache_creation_input_tokens || 0) + (usage?.cache_read_input_tokens || 0);
+
 function decodeImage(dataUrl) {
   const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
   if (!m || !IMAGE_TYPES[m[1]]) throw userError('Only PNG, JPEG, WebP and GIF images can be attached.');
@@ -136,7 +197,8 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   // task: what the latest prompt asked and how far it got, for the menu bar.
   // accounts: logins added here. accountId: the one in use, '' for this Mac's own.
   // forkOf: an earlier session to carry on, copied at the next message.
-  let chat = { sessionId: '', forkOf: '', status: 'idle', items: [], connected: false, who: {}, task: null, accounts: [], accountId: '', mac: {} };
+  // usage: the plan limits and how full this chat is, as Claude last reported them.
+  let chat = { sessionId: '', forkOf: '', status: 'idle', items: [], connected: false, who: {}, task: null, accounts: [], accountId: '', mac: {}, usage: {} };
   try {
     const saved = JSON.parse(await readFile(file, 'utf8'));
     if (Array.isArray(saved.items)) chat = { ...chat, ...saved };
@@ -175,13 +237,20 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   // login. The one Terminal uses is never changed from here.
   const folderOf = (id) => (id ? path.join(dataDir, 'accounts', id) : '');
 
-  const everything = () => ({ type: 'all', status: chat.status, items: chat.items, account: account() });
+  const everything = () => ({ type: 'all', status: chat.status, items: chat.items, account: account(), usage: chat.usage });
 
   function setAccount(fields) {
     if ('connecting' in fields) connecting = fields.connecting;
     if ('connected' in fields) chat.connected = fields.connected;
     if ('who' in fields) chat.who = fields.who;
     emit({ type: 'account', account: account() });
+    save();
+    if (fields.connected) lookUsage(true);
+  }
+
+  function setUsage(fields) {
+    chat.usage = { ...chat.usage, ...fields };
+    emit({ type: 'usage', usage: chat.usage });
     save();
   }
 
@@ -213,7 +282,12 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
   });
 
   function setWho(who) {
-    if (JSON.stringify(who) !== JSON.stringify(chat.who)) setAccount({ who });
+    // The limits belong to the account, so another one's must not be shown.
+    if (who.email !== chat.who.email || who.org !== chat.who.org) {
+      setUsage({ five: null, week: null });
+      setAccount({ who });
+      lookUsage(true);
+    } else if (JSON.stringify(who) !== JSON.stringify(chat.who)) setAccount({ who });
   }
 
   // Note who the account in use is, for the page and for the list of accounts.
@@ -235,7 +309,35 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
     if (info.loggedIn) remember(whoIs(info));
     else setAccount({ connected: false });
   }
-  setInterval(() => { if (watchers.size) lookAgain(); }, 60_000).unref();
+  setInterval(() => { if (watchers.size) { lookAgain(); lookUsage(); } }, 60_000).unref();
+
+  // Keep the meters right between messages too: Claude may be in use elsewhere.
+  let usageAt = 0;
+  let asking = false;
+  async function lookUsage(now = false) {
+    if (now) usageAt = 0;
+    if (!chat.connected || connecting || turn || asking || Date.now() - usageAt < 110_000) return;
+    usageAt = Date.now();
+    asking = true;
+    const { accountId } = chat;
+    const { email, org } = chat.who;
+    const session = chat.sessionId || chat.forkOf;
+    try {
+      await mkdir(workDir, { recursive: true, mode: 0o700 });
+      const found = await askUsage({ folder: folderOf(accountId), cwd: workDir, session });
+      if (!chat.connected || accountId !== chat.accountId || email !== chat.who.email || org !== chat.who.org) return;
+      const fields = { ...found.limits };
+      if (found.window) fields.window = found.window;
+      // Claude's own count from a reply is better: it includes the browser tools.
+      if (session === (chat.sessionId || chat.forkOf) && chat.usage.used == null) fields.used = session ? found.used : 0;
+      if (Object.keys(fields).length) setUsage(fields);
+    } catch (err) {
+      console.error(`Could not read the usage: ${err.message}`);
+    } finally {
+      asking = false;
+      if (!usageAt) lookUsage(); // something changed meanwhile
+    }
+  }
 
   // Claude Code's own sign-in: it opens the official page in the user's browser.
   function signIn(folder) {
@@ -379,14 +481,16 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
     notBusy();
     await clearChat();
     chat.forkOf = id;
+    chat.usage = { ...chat.usage, used: null };
     chat.items = messages.map((m) => ({ id: randomUUID().slice(0, 8), ...m }));
     note(`Continuing "${session.title}" (${session.place}). Above is where it left off. The original session is not changed, and only browser tools work here.`);
     emit(everything());
+    lookUsage(true);
   }
 
   // The old chat and its images are removed from the data folder.
   async function clearChat() {
-    chat = { ...chat, sessionId: '', forkOf: '', status: 'idle', items: [], task: null };
+    chat = { ...chat, sessionId: '', forkOf: '', status: 'idle', items: [], task: null, usage: { ...chat.usage, used: 0 } };
     await rm(imageDir, { recursive: true, force: true });
     await rm(workDir, { recursive: true, force: true });
     await save();
@@ -447,11 +551,15 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
         setWho({ ...chat.who, model: short(msg.model, 40) });
         save();
       } else if (msg.type === 'rate_limit_event') {
+        const limits = readLimits(msg.rate_limit_info);
+        if (limits) setUsage(limits);
         if (msg.rate_limit_info?.isUsingOverage) {
           note("Stopped: your plan's limit is used up and this would use paid extra usage.", 'bad');
           stop('blocked');
         }
       } else if (msg.type === 'assistant') {
+        const used = msg.parent_tool_use_id ? 0 : tokensIn(msg.message?.usage);
+        if (used) setUsage({ used });
         for (const block of msg.message?.content || []) {
           if (block.type === 'text' && block.text.trim()) {
             const { words, bugs } = splitBugs(block.text);
@@ -478,6 +586,8 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
         }
       } else if (msg.type === 'result') {
         finished = true;
+        const size = msg.modelUsage?.[chat.who.model]?.contextWindow;
+        if (size > 0) setUsage({ window: size });
         if (msg.is_error && !current.reason) {
           note(short(msg.result || (msg.errors || []).join(' ') || 'Claude could not finish.', 400), 'bad');
         }
@@ -635,6 +745,7 @@ export async function createChat({ dataDir, cdpUrl, activeTab, onBugs }) {
       res.write(`data: ${JSON.stringify(everything())}\n\n`);
       watchers.add(res);
       lookAgain();
+      lookUsage();
       const beat = setInterval(() => res.write(': still here\n\n'), 20_000);
       res.on('close', () => {
         clearInterval(beat);

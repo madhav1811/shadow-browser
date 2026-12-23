@@ -116,8 +116,13 @@ and stops if Claude reports paid extra usage.
 - The chat and its images are kept in `~/.shadow-browser` until you press "New
   chat". Claude Code also keeps its own transcript in `~/.claude`.
 
-The line under "Ask Claude" shows which account, organization, plan and model
-is connected. At first that is the account Claude Code is signed in to on this
+The dark strip shows the model, how full this chat is (ctx), and how much of the
+plan's weekly (wk) and 5-hour (5h) limits is used, with the time each resets.
+Claude Code reports the numbers itself. The page asks for them when it opens and
+every two minutes, without sending Claude a message, so use elsewhere counts too.
+
+The line under "Ask Claude" shows which account, organization and plan is
+connected. At first that is the account Claude Code is signed in to on this
 Mac. To use a different one, click **Accounts**, then **Add another account**,
 and sign in on the Claude page that opens. If that page is already signed in to
 the wrong account, switch there first. Added accounts have their own login in
