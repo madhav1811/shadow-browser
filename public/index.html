@@ -2488,7 +2488,7 @@
 
   // "Take over" in the menu bar panel opens this page already in control.
   if (new URLSearchParams(location.search).has('takeover')) {
-    history.replaceState(null, '', '/');
+    showBox(boxId); // the address keeps the sandbox, not the wish
     setTakeOver(true);
   }
 

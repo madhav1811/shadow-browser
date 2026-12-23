@@ -1,5 +1,6 @@
 // The menu bar panel: an eye with a green dot while Claude works, and a small
-// window with the live view, the latest steps, Take over and Pause.
+// window with the live view, the latest steps, Take over and Pause. With several
+// sandboxes open, a button for each shows what happens there and switches to it.
 // It talks to the helper (server.mjs) on this Mac and to nothing else.
 
 import AppKit
@@ -12,7 +13,9 @@ struct Step: Decodable, Identifiable, Equatable {
     let state: String
 }
 
-struct Panel: Decodable, Equatable {
+struct Panel: Decodable, Equatable, Identifiable {
+    var id = "" // the sandbox
+    var name = ""
     var status = "idle" // idle | running | stopping | paused
     var connected = false
     var task = ""
@@ -21,11 +24,34 @@ struct Panel: Decodable, Equatable {
     var recent: [Step] = []
     var ready = false
     var title = ""
+
+    // What happens there, in a few words.
+    var state: String {
+        switch status {
+        case "running": return "Working"
+        case "stopping": return "Stopping"
+        case "paused": return "Paused"
+        default: return !ready ? "Not ready" : task.isEmpty ? "Ready" : "Done"
+        }
+    }
+    var color: Color {
+        switch status {
+        case "running", "stopping": return .blue
+        case "paused": return .orange
+        default: return ready ? .green : .gray
+        }
+    }
+}
+
+struct Panels: Decodable {
+    let boxes: [Panel]
 }
 
 @MainActor
 final class Model: ObservableObject {
-    @Published var panel: Panel?          // nil: the helper is not running
+    @Published var panels: [Panel] = []   // one for each open sandbox; none: no answer
+    @Published var picked: String?        // the sandbox being looked at
+    @Published var trouble = ""           // the helper runs, but could not answer
     @Published var shot: NSImage?
     @Published var problem = ""
     @Published var busy = false
@@ -33,13 +59,20 @@ final class Model: ObservableObject {
 
     let base: URL
 
+    // The one you picked; until then, one where Claude is busy.
+    var panel: Panel? {
+        panels.first { $0.id == picked } ?? panels.first { $0.status == "running" } ?? panels.first { $0.status == "paused" } ?? panels.first
+    }
+    var working: Bool { panels.contains { $0.status == "running" } }
+
     init() {
-        let port = (Bundle.main.object(forInfoDictionaryKey: "ShadowPort") as? Int) ?? 6090
+        let port = ProcessInfo.processInfo.environment["SHADOW_UI_PORT"].flatMap(Int.init) ?? (Bundle.main.object(forInfoDictionaryKey: "ShadowPort") as? Int) ?? 6090
         base = URL(string: "http://localhost:\(port)")!
     }
 
-    private func fetch(_ path: String, post: Bool = false) async throws -> Data {
-        var request = URLRequest(url: base.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+    private func fetch(_ path: String, box: String = "", post: Bool = false) async throws -> Data {
+        let url = base.appending(path: path).appending(queryItems: box.isEmpty ? [] : [URLQueryItem(name: "box", value: box)])
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         if post {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -54,25 +87,47 @@ final class Model: ObservableObject {
     }
 
     func refresh() async {
-        let new = try? JSONDecoder().decode(Panel.self, from: await fetch("api/chat/panel"))
-        if new != panel { panel = new }
+        do {
+            let new = try JSONDecoder().decode(Panels.self, from: await fetch("api/chat/panels")).boxes
+            if new != panels { panels = new }
+            if !trouble.isEmpty { trouble = "" }
+        } catch {
+            if !panels.isEmpty { panels = [] }
+            // No answer at all is the helper being off. Anything else is a fault to show as it is.
+            let new = error is URLError ? "" : error is DecodingError ? "It gave an answer this panel does not know. Build the panel again." : error.localizedDescription
+            if new != trouble { trouble = new }
+        }
+    }
+
+    func pick(_ id: String) async {
+        guard id != panel?.id else { picked = id; return }
+        picked = id
+        shot = nil
+        problem = ""
+        await refreshShot()
     }
 
     func refreshShot() async {
-        guard panel?.ready == true else { shot = nil; return }
-        if let data = try? await fetch("api/chat/shot") { shot = NSImage(data: data) }
+        guard let now = panel, now.ready else { shot = nil; return }
+        // Another sandbox may be picked while this picture is on its way.
+        if let data = try? await fetch("api/chat/shot", box: now.id), panel?.id == now.id { shot = NSImage(data: data) }
     }
 
     func act(_ name: String) async {
+        guard let box = panel?.id else { return }
+        picked = box
         busy = true
         problem = ""
-        do { _ = try await fetch("api/chat/\(name)", post: true) } catch { problem = error.localizedDescription }
+        do { _ = try await fetch("api/chat/\(name)", box: box, post: true) } catch { problem = error.localizedDescription }
         await refresh()
         busy = false
     }
 
     func openPage(takeOver: Bool = false) {
-        NSWorkspace.shared.open(takeOver ? URL(string: "\(base)/?takeover=1")! : base)
+        var query: [URLQueryItem] = []
+        if let box = panel?.id, !box.isEmpty { query.append(URLQueryItem(name: "box", value: box)) }
+        if takeOver { query.append(URLQueryItem(name: "takeover", value: "1")) }
+        NSWorkspace.shared.open(query.isEmpty ? base : base.appending(path: "/").appending(queryItems: query))
     }
 
     // Pause Claude first, then hand over the browser.
@@ -86,7 +141,7 @@ final class Model: ObservableObject {
         while !Task.isCancelled {
             await refresh()
             if isOpen { await refreshShot() }
-            let quick = isOpen || panel?.status == "running"
+            let quick = isOpen || working
             try? await Task.sleep(for: .seconds(quick ? 1 : 3))
         }
     }
@@ -146,7 +201,7 @@ struct PanelView: View {
     private var working: Bool { panel.status == "running" || panel.status == "stopping" }
 
     private var heading: String {
-        guard model.panel != nil else { return "The helper is not running" }
+        guard model.panel != nil else { return model.trouble.isEmpty ? "The helper is not running" : "The helper has a problem" }
         switch panel.status {
         case "running": return "Claude is working"
         case "stopping": return "Stopping"
@@ -159,6 +214,7 @@ struct PanelView: View {
     }
 
     private var subheading: String {
+        if !model.trouble.isEmpty { return model.trouble }
         if model.panel == nil { return "Run \"node server.mjs\" in the shadow-browser folder." }
         if !panel.task.isEmpty { return panel.task }
         return panel.connected ? "Send a prompt from the control page." : "Open the control page to connect."
@@ -168,6 +224,33 @@ struct PanelView: View {
         let s = panel.seconds
         if s < 60 { return "\(s) s" }
         return s < 3600 ? "\(s / 60) min \(s % 60) s" : "\(s / 3600) h \(s / 60 % 60) min"
+    }
+
+    // One button for each open sandbox: its name, and what happens there.
+    private var switcher: some View {
+        HStack(spacing: 6) {
+            ForEach(model.panels) { box in
+                let on = box.id == panel.id
+                Button { Task { await model.pick(box.id) } } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Circle().fill(box.color).frame(width: 7, height: 7)
+                            Text(box.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                        }
+                        Text(box.state).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.001)))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.16)))
+                    .contentShape(RoundedRectangle(cornerRadius: 9))
+                }
+                .buttonStyle(.plain)
+                .help(box.name)
+                .accessibilityLabel("\(box.name): \(box.state)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
     }
 
     private var preview: some View {
@@ -194,7 +277,7 @@ struct PanelView: View {
             }
             .frame(width: 292, height: 164)
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            Text("Live view (hidden browser)").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(panel.name.isEmpty ? "Live view (hidden browser)" : "Live view of \(panel.name)").lineLimit(1).font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(10)
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.primary.opacity(0.12)))
@@ -218,6 +301,8 @@ struct PanelView: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Close")
             }
+
+            if model.panels.count > 1 { switcher }
 
             preview
 
@@ -351,7 +436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host.view.layer?.cornerCurve = .continuous
         host.view.layer?.masksToBounds = true
 
-        watching = model.$panel.map { $0?.status == "running" }.removeDuplicates().sink { [weak self] working in
+        watching = model.$panels.map { $0.contains { $0.status == "running" } }.removeDuplicates().sink { [weak self] working in
             guard let button = self?.item.button else { return }
             button.image = eyeImage(working: working, on: button)
         }
@@ -388,7 +473,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         model.isOpen = true
         model.problem = ""
-        Task { await model.refresh(); await model.refreshShot() }
+        // Keep looking at one sandbox while the card is open.
+        Task { await model.refresh(); model.picked = model.panel?.id; await model.refreshShot() }
         card.layoutIfNeeded()
         place()
         card.makeKeyAndOrderFront(nil)
@@ -418,13 +504,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-// "--check <file.png> [pause | continue | dark]" does that action, draws the panel
+// "--check <file.png> [pause | continue | dark] [box=<id>]" does that action, draws the panel
 // into a picture and quits. It is there to test the panel without clicking.
 @MainActor
 func check(_ args: [String]) async {
     let model = Model()
     await model.refresh()
-    if args.count > 1, args[1] != "dark" { await model.act(args[1]) }
+    if let box = args.first(where: { $0.hasPrefix("box=") }) { await model.pick(String(box.dropFirst(4))) }
+    if args.count > 1, args[1] == "pause" || args[1] == "continue" { await model.act(args[1]) }
     await model.refreshShot()
     let view = NSHostingView(rootView: PanelView(model: model))
     if args.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
@@ -436,6 +523,7 @@ func check(_ args: [String]) async {
     let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
     view.cacheDisplay(in: view.bounds, to: picture)
     try? picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[0]))
+    print("open=\(model.panels.map { "\($0.name): \($0.state)" }) showing=\(model.panel?.name ?? "-") trouble=\(model.trouble)")
     print("status=\(model.panel?.status ?? "no helper") steps=\(model.panel?.steps ?? 0) seconds=\(model.panel?.seconds ?? 0) shot=\(model.shot != nil) problem=\(model.problem)")
 }
 
