@@ -312,13 +312,34 @@
   .log .note { color: var(--muted); font-size: 14px; }
   .log .note.bad { color: #d1414b; }
   .log .step { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin: 0; padding: 0; }
-  .log .step::before {
+  .log .step::before, .mark::before {
     content: "\2713"; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
     background: var(--ok-soft); color: var(--ok); font-size: 11px; font-weight: 700; line-height: 1;
   }
-  .log .step[data-state="running"]::before { content: ""; background: none; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
-  .log .step[data-state="failed"]::before { content: "!"; background: #fde6e7; color: #c2313a; }
-  .log .step[data-state="stopped"]::before { content: ""; background: var(--border-strong); }
+  .log .step[data-state="running"]::before, .mark[data-state="running"]::before { content: ""; background: none; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .log .step[data-state="failed"]::before, .mark[data-state="failed"]::before { content: "!"; background: #fde6e7; color: #c2313a; }
+  .log .step[data-state="stopped"]::before, .mark[data-state="stopped"]::before { content: ""; background: var(--border-strong); }
+  /* Steps in a row fold into one line; a click shows them all. */
+  .log .steps { align-self: stretch; max-width: none; flex: none; white-space: normal; }
+  .steps summary {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px;
+    font-size: 13px; color: var(--muted); cursor: pointer; list-style: none;
+  }
+  .steps summary::-webkit-details-marker { display: none; }
+  .steps summary:hover { border-color: var(--border-strong); color: var(--text); }
+  .steps summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .steps .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .steps .count { flex: none; font-variant-numeric: tabular-nums; }
+  .steps .failed { flex: none; color: #d1414b; font-weight: 500; }
+  .steps .chev { flex: none; transition: rotate .15s; }
+  .steps[open] .chev { rotate: 180deg; }
+  .steps .list {
+    display: flex; flex-direction: column; margin-top: 6px; max-height: 300px; overflow-y: auto; scrollbar-width: thin;
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .steps .list > div { max-width: none; padding: 8px 12px; font-size: 13px; }
+  .steps .list > div + div { border-top: 1px solid var(--border); }
+  @media (prefers-reduced-motion: reduce) { .steps .chev { transition: none; } }
   .ask .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .ask form { display: flex; gap: 10px; align-items: flex-end; margin-top: 12px; }
   .ask textarea {
@@ -941,20 +962,75 @@ node server.mjs</pre></div>
     function heard(msg) {
       chat = chat || { status: 'idle', account: {}, usage: {} };
       if (msg.type === 'all') {
-        $('askLog').replaceChildren(...msg.items.map(drawItem));
+        $('askLog').replaceChildren();
+        for (const item of msg.items) placeItem($('askLog'), item);
         $('askLog').scrollTop = $('askLog').scrollHeight;
       }
       if (msg.type === 'item') {
         const log = $('askLog');
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-        const old = [...log.children].find((el) => el.dataset.id === msg.item.id);
-        if (old) old.replaceWith(drawItem(msg.item)); else log.append(drawItem(msg.item));
+        placeItem(log, msg.item);
         if (atEnd || msg.item.kind === 'user') log.scrollTop = log.scrollHeight;
       }
       if (msg.status) chat.status = msg.status;
+      paintSteps($('askLog'), chat.status === 'running');
       if (msg.account) chat.account = msg.account;
       if (msg.usage) chat.usage = msg.usage;
       renderAsk();
+    }
+
+    // Steps in a row share one line that says what Claude is doing now, or how
+    // much it did. `openSteps` keeps the ones you opened open after a reconnect.
+    const openSteps = new Set();
+
+    // "Open https://site/page" without the parts that say nothing new.
+    function stepLabel(text) {
+      const m = /^Open https?:\/\/([^/\s]+)(\/.*)?$/.exec(text);
+      if (!m) return text;
+      const ours = (st?.shortcuts || []).some((s) => URL.canParse(s.url) && new URL(s.url).host === m[1]);
+      return `Open ${ours && m[2] && m[2] !== '/' ? m[2] : m[1].replace(/^www\./, '') + (m[2] || '').replace(/^\/$/, '')}`;
+    }
+
+    function placeItem(log, item) {
+      const row = drawItem(item);
+      const old = [...log.querySelectorAll('[data-id]')].find((el) => el.dataset.id === item.id);
+      if (old) { old.replaceWith(row); return row; }
+      if (item.kind !== 'step') { log.append(row); return row; }
+      let group = log.lastElementChild;
+      if (!group || !group.matches('.steps')) {
+        group = document.createElement('details');
+        group.className = 'steps';
+        group.open = openSteps.has(item.id);
+        group.innerHTML = '<summary><span class="mark" aria-hidden="true"></span><span class="label"></span><span class="failed"></span><span class="count"></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="list"></div>';
+        group.addEventListener('toggle', () => {
+          openSteps[group.open ? 'add' : 'delete'](item.id);
+          const list = group.querySelector('.list');
+          list.scrollTop = list.scrollHeight;
+        });
+        log.append(group);
+      }
+      const list = group.querySelector('.list');
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      list.append(row);
+      if (atEnd) list.scrollTop = list.scrollHeight;
+      return row;
+    }
+
+    function paintSteps(log, working) {
+      for (const group of log.querySelectorAll('.steps')) {
+        const rows = [...group.querySelectorAll('.list > div')];
+        const count = (state) => rows.filter((r) => r.dataset.state === state).length;
+        const end = rows.at(-1);
+        const busy = working && group === log.lastElementChild;
+        const now = rows.findLast((r) => r.dataset.state === 'running') || end;
+        const pages = new Set(rows.map((r) => r.title).filter((t) => /^Open http/.test(t))).size;
+        const all = `${rows.length} steps${pages > 1 ? ` on ${pages} pages` : ''}`;
+        const set = (name, text) => { const el = group.querySelector(name); if (el.textContent !== text) el.textContent = text; };
+        set('summary .label', busy || rows.length === 1 ? now.querySelector('.label').textContent : count('stopped') ? `Stopped after ${all}` : `Did ${all}`);
+        set('summary .count', busy && rows.length > 1 ? `${rows.length} steps` : '');
+        set('summary .failed', !count('failed') ? '' : rows.length === 1 ? 'Failed' : `${count('failed')} failed`);
+        group.querySelector('.mark').dataset.state = busy ? 'running' : end.dataset.state === 'running' ? 'stopped' : end.dataset.state;
+      }
     }
 
     // Always text, never HTML: it can hold words from any web page.
@@ -964,7 +1040,15 @@ node server.mjs</pre></div>
       if (item.tone === 'bad') el.classList.add('bad');
       el.dataset.id = item.id;
       if (item.state) el.dataset.state = item.state;
-      const text = (item.text || 'Image') + ({ failed: ' (did not work)', stopped: ' (stopped)' }[item.state] || '');
+      if (item.kind === 'step') {
+        const label = Object.assign(document.createElement('span'), { className: 'label', textContent: stepLabel(item.text) });
+        el.title = item.text;
+        el.append(label);
+        const word = { failed: 'Failed', stopped: 'Stopped' }[item.state];
+        if (word) el.append(Object.assign(document.createElement('span'), { className: item.state, textContent: word }));
+        return el;
+      }
+      const text = item.text || 'Image';
       for (const part of item.kind === 'text' ? text.split(/(\*\*[^*\n]+\*\*)/) : [text]) {
         const bold = part.length > 4 && part.startsWith('**') && part.endsWith('**');
         el.append(bold ? Object.assign(document.createElement('strong'), { textContent: part.slice(2, -2) }) : part);

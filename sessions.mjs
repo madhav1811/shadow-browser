@@ -34,7 +34,7 @@ function wordsOf(row) {
   const content = row.message?.content;
   const text = typeof content === 'string' ? content
     : Array.isArray(content) ? content.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : '';
-  const words = text.replace(/^\[(Tab on screen|This chat continues)[^\]]*\]\s*/gm, '').trim();
+  const words = text.replace(/^\[(Tab on screen|Original site|This chat continues)[^\]]*\]\s*/gm, '').trim();
   return row.type === 'user' && /^(<|\[Request interrupted)/.test(words) ? '' : words;
 }
 
@@ -42,8 +42,8 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` 
 
 // configDir: the Claude Code settings folder. orgId: the connected account's
 // organization; sessions known to belong to another one are left out.
-// ownDir: where the prompt box itself runs.
-export async function listSessions({ configDir, orgId, ownDir }) {
+// isOwn: whether a folder is one the prompt box itself runs in.
+export async function listSessions({ configDir, orgId, isOwn }) {
   const root = path.join(configDir, 'projects');
   const files = [];
   for (const project of await readdir(root).catch(() => [])) {
@@ -67,7 +67,7 @@ export async function listSessions({ configDir, orgId, ownDir }) {
     const owner = rows.findLast((r) => r.type === 'session-owner')?.organizationUuid;
     if (owner && owner !== orgId) continue;
     const cwd = rows.find((r) => r.cwd)?.cwd || '';
-    const here = cwd === ownDir;
+    const here = isOwn(cwd);
     // Runs started by scripts are not sessions anyone would look for.
     if (!here && rows.find((r) => r.entrypoint)?.entrypoint?.startsWith('sdk')) continue;
     const first = rows.find((r) => r.type === 'user' && wordsOf(r));

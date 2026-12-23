@@ -145,13 +145,29 @@ there to start from: Find broken pages, Check this page and Compare regions.
 Saved prompts are kept in `~/.shadow-browser/prompts.json`.
 
 **Bugs found**: when a check finds something that does not work, it appears in a
-list under the chat with its steps and a screenshot. Untick what is wrong or
-private, then click **Upload**. The bugs become rows in a Google Sheet called
-"Shadow Browser bugs", and the screenshots go to a Drive folder of the same
-name, both made on the first upload and private to you. This uses the Google
-Drive and Google Sheets connectors of the connected Claude account (claude.ai,
-Settings, Connectors). The Claude that reads web pages cannot reach them: the
-upload is a separate run that may only make the exact calls it is given.
+list under the chat with its steps and two pictures: the site you test (RL) and
+the original it copies. Untick what is wrong or private, then click **Upload**.
+The buttons above the list show one sandbox's bugs, or all; only what is shown is
+uploaded.
+
+- **Original**: give a sandbox its original's link under Edit, and sign in to it
+  yourself with "Open original" behind its three dots. Claude is told to only
+  look there. That is an instruction and not a lock, so use a read-only user. If
+  it cannot get in, the picture says "No access to original". Originals are only
+  uploaded when you tick them.
+- **Sheet**: the first upload asks where bugs go. Paste the link of a sheet you
+  have, pick the tab and check which column gets what, or make a new one. New
+  bugs go below the last filled row. If the columns have changed since, nothing
+  is uploaded until you choose the sheet again.
+- **Images**: choose the Drive folder and how images are named, for example
+  `Bug_{n}` and `Bug_{n}_original`. The number goes up by one for each bug, and
+  the row links each image by the same name. People who use the sheet need
+  access to that folder to open them.
+
+This uses the Google Drive and Google Sheets connectors of the connected Claude
+account (claude.ai, Settings, Connectors). The Claude that reads web pages
+cannot reach them: the upload is a separate run that may only make the exact
+calls it is given.
 
 **Continue a session** lists the Claude Code sessions on this Mac that belong to
 the connected account, from Terminal or from earlier chats here. Picking one
@@ -175,8 +191,20 @@ update.
 ### Saved logins
 
 Each sandbox you add gets its own login, so two can be signed in as different
-users. Opening a sandbox with another login restarts the hidden browser on it,
-which closes the open tabs. Sandboxes added before this existed keep sharing
+users. Each login has its own hidden browser and its own Claude chat, so you can
+work in several at once: duplicate the control page's tab and switch sandbox in
+one of them. The other tab stays as it is. Up to 3 can be open together; one
+that nobody has looked at for 30 minutes, and where Claude is not working, is
+closed by itself and keeps its login.
+
+Claude Code in Terminal and the paired website use the first browser. To move
+them to another sandbox, choose "Use in Terminal" behind its three dots.
+
+The Google account is shared: sign in to Google in one hidden browser and the
+other open ones get the same sign-in, and signing out carries over too. The
+cookies go straight from browser to browser on your Mac.
+
+Sandboxes added before separate logins existed keep sharing
 the original login. Passwords are never stored, only the browser's own
 session, and sites that forget you when the browser closes will ask again.
 
