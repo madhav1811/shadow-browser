@@ -18,7 +18,7 @@ focus from your mouse and keyboard.
 | `sessions.mjs` | Finds earlier Claude Code sessions to continue |
 | `public/index.html` | The control page |
 | `menubar/` | The menu bar panel, a small Mac app |
-| `website/` | A showcase site that explains the project, with an animated demo |
+| `website/` | A showcase site that explains the project, with two animated demos |
 
 ## Build and start
 
@@ -179,9 +179,9 @@ A static site in `website/` that explains the project. To preview it:
 cd website && python3 -m http.server 6100 --bind 127.0.0.1
 ```
 
-Then open `http://localhost:6100`. The animation is made with Motion Canvas;
-its source is in `website/animation/`, and the built files in `website/demo/`
-are what the page loads. After changing the animation, rebuild it with
+Then open `http://localhost:6100`. The animations are made with Motion Canvas;
+their source is in `website/animation/`, and the built files in `website/demo/`
+are what the page loads. After changing an animation, rebuild them with
 `npm install && npm run build` inside `website/animation/`.
 
 ## Two doors, both open only to your own Mac
