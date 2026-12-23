@@ -171,13 +171,15 @@
   .safe .card h3 { margin-top: 6px; }
 
   /* FAQ */
-  .faq { margin-top: 28px; display: grid; gap: 12px; }
+  .faq { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   details { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 0 22px; }
   summary { cursor: pointer; padding: 18px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
   summary::-webkit-details-marker { display: none; }
   summary::after { content: "+"; color: var(--accent); font-size: 22px; line-height: 1; }
   details[open] summary::after { content: "–"; }
   details p { color: var(--muted); padding-bottom: 20px; font-size: 16px; }
+
+  details .code.last { margin: 0 0 20px; }
 
   footer { margin-top: 84px; padding: 28px 0 44px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14.5px; }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -279,7 +281,7 @@
   .foot-bar .spacer { flex: 1; }
 
   @media (max-width: 820px) {
-    .choices { grid-template-columns: 1fr; }
+    .choices { grid-template-columns: minmax(0, 1fr); }
     .grid, .safe { grid-template-columns: 1fr; }
     .top nav { display: none; }
     section { padding-top: 60px; }
@@ -304,7 +306,8 @@
     <nav aria-label="Sections">
       <a href="#connect">Connect</a>
       <a href="#how">How it works</a>
-      <a href="#install">Run locally</a>
+      <a href="#ask">Ask Claude</a>
+      <a href="#install">Set up</a>
       <a href="#safety">Safety</a>
       <a href="#faq">Questions</a>
     </nav>
@@ -317,7 +320,7 @@
       <p class="lead">When Claude Code tests a web page, a browser window jumps onto your screen and takes over your keyboard. Shadow Browser runs that browser hidden inside Docker, so you can keep working.</p>
       <div class="cta">
         <a class="btn primary" href="#connect">Connect my Docker</a>
-        <a class="btn" href="#install">Run locally</a>
+        <a class="btn" href="#install">Set it up</a>
       </div>
 
       <div class="demo">
@@ -352,7 +355,7 @@ node server.mjs install</pre></div>
 
           <div class="pane" id="panePair" hidden>
             <h3>Enter your pairing code</h3>
-            <p>Open your control page at <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a> and type the 6-digit code shown under "Connect the website". You only do this once.</p>
+            <p>Open your control page at <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a> and click "Connect the website" there and type the 6-digit code it shows. You only do this once.</p>
             <form class="pair-form" id="pairForm">
               <input id="pairInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Pairing code" required>
               <button class="btn primary" type="submit" id="pairBtn">Connect</button>
@@ -374,9 +377,9 @@ node server.mjs install</pre></div>
         </div>
 
         <a class="card choice choice-alt" href="#install">
-          <span class="tag">Run locally</span>
-          <h3>Prefer the Terminal?</h3>
-          <p>Build and start everything yourself, then use the control page at localhost:6090. Works in every browser, including Safari.</p>
+          <span class="tag">Set it up</span>
+          <h3>New here?</h3>
+          <p>Follow the steps once, then use the control page at localhost:6090. It has every feature, and works in Safari too.</p>
           <span class="more">See the steps →</span>
         </a>
       </div>
@@ -435,6 +438,29 @@ node server.mjs install</pre></div>
       </div>
     </section>
 
+    <section id="ask">
+      <div class="kicker">Ask Claude</div>
+      <h2>Tell Claude what to test, then look over the bugs</h2>
+      <p class="sub">The control page has a prompt box under the live view. It uses the Claude Code and Claude plan you already have.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg></div>
+          <h3>Prompt box</h3>
+          <p>Type what you want checked and add images if they help. Claude gets browser tools only: no Terminal and no access to your files.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></div>
+          <h3>Saved prompts</h3>
+          <p>Run a check with one click. Three are ready to use: Find broken pages, Check this page and Compare regions. Add your own too.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m8 8 4-4 4 4"/><path d="M4 15v5h16v-5"/></svg></div>
+          <h3>Bugs to Google Sheets</h3>
+          <p>Bugs appear in a list with steps and a screenshot. Untick what is wrong or private, and the rest go to your own Google Sheet and Drive.</p>
+        </div>
+      </div>
+    </section>
+
     <section id="features">
       <div class="kicker">The control page</div>
       <h2>Everything in one tab of your normal browser</h2>
@@ -454,58 +480,98 @@ node server.mjs install</pre></div>
           <h3>Start, stop, reset</h3>
           <p>Buttons for starting, stopping and restarting the browser, and one to wipe every saved login when you want a clean slate.</p>
         </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/></svg></div>
+          <h3>A login for each sandbox</h3>
+          <p>Each saved site keeps its own sign-in, so you can test as different users and switch between them.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l3 2"/></svg></div>
+          <h3>Continue a session</h3>
+          <p>Pick up a Claude Code session you began in Terminal, now with the hidden browser. The original is not changed.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M16 6.5h2"/></svg></div>
+          <h3>Menu bar panel</h3>
+          <p>On a Mac, an eye in the menu bar shows a small live view and what Claude is doing, with a Pause button.</p>
+        </div>
       </div>
     </section>
 
     <section id="install">
-      <div class="kicker">Run locally</div>
-      <h2>Three steps on your own computer</h2>
-      <p class="sub">Prefer to run it yourself? Everything runs locally. You bring your own Docker and your own Claude Code.</p>
+      <div class="kicker">Set up</div>
+      <h2>Four steps on your own computer</h2>
+      <p class="sub">Everything runs on your machine. You bring your own Docker and your own Claude Code.</p>
       <ul class="needs">
-        <li><b>Docker Desktop</b>, running</li>
-        <li><b>Node.js</b> 22 or newer</li>
+        <li><b>A Mac</b> for the installer</li>
+        <li><b><a href="https://www.docker.com/products/docker-desktop/" target="_blank" rel="noopener">Docker Desktop</a></b></li>
+        <li><b><a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a></b> 22 or newer</li>
         <li><b>Git</b></li>
-        <li>Tested on <b>macOS</b></li>
+        <li><b><a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a></b> with a Claude plan, for the prompt box</li>
       </ul>
 
       <div class="steps">
         <div class="step">
           <div class="num">1</div>
           <div>
-            <h3>Get the project</h3>
-            <p>The project is free and open on GitHub.</p>
-            <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/madhav1811/shadow-browser.git
-cd shadow-browser</pre></div>
+            <h3>Open Docker Desktop</h3>
+            <p>Install it if you need to, open it once, and wait until it says it is running.</p>
           </div>
         </div>
         <div class="step">
           <div class="num">2</div>
           <div>
-            <h3>Build and start the hidden browser</h3>
-            <p>The first build downloads Chromium and takes a few minutes. After that it starts by itself with Docker. Or skip the build: the control page's Start button downloads a ready-made image.</p>
-            <div class="code"><button class="copy" type="button">Copy</button><pre>docker build -t shadow-browser .
-
-docker run -d --name shadow-browser --hostname shadow-browser --init \
-  -p 127.0.0.1:9223:9223 -p 127.0.0.1:6080:6080 \
-  --shm-size=1g -v shadow-profile:/data \
-  --restart unless-stopped shadow-browser</pre></div>
+            <h3>Install Shadow Browser</h3>
+            <p>Paste this into Terminal. It starts a small helper that also starts each time you log in.</p>
+            <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/madhav1811/shadow-browser.git
+cd shadow-browser
+node server.mjs install</pre></div>
           </div>
         </div>
         <div class="step">
           <div class="num">3</div>
           <div>
-            <h3>Open the control page</h3>
-            <p>Start the small helper, then open <b>http://localhost:6090</b> in your normal browser.</p>
-            <div class="code"><button class="copy" type="button">Copy</button><pre>node server.mjs</pre></div>
+            <h3>Open the control page and press Start</h3>
+            <p>Go to <a href="http://localhost:6090" target="_blank" rel="noopener">localhost:6090</a>. The first start downloads the hidden browser, which can take a few minutes.</p>
           </div>
         </div>
+        <div class="step">
+          <div class="num">4</div>
+          <div>
+            <h3>Press Connect Claude</h3>
+            <p>Open the site you want to test, then type a request or click a saved prompt. Test only sites you are allowed to test.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq">
+        <details>
+          <summary>Not on a Mac, or prefer to build it yourself?</summary>
+          <p>The project has only been tested on macOS. Elsewhere, start Docker, get the project as in step 2, and run these instead of the installer. The helper then runs until you close the Terminal window.</p>
+          <div class="code last"><button class="copy" type="button">Copy</button><pre>docker build -t shadow-browser .
+
+docker run -d --name shadow-browser --hostname shadow-browser --init \
+  -p 127.0.0.1:9223:9223 -p 127.0.0.1:6080:6080 \
+  --shm-size=1g -v shadow-profile:/data \
+  --restart unless-stopped shadow-browser
+
+node server.mjs</pre></div>
+        </details>
+        <details>
+          <summary>How do I update or remove it?</summary>
+          <p>To update, run <code>git pull</code> and then <code>node server.mjs install</code> in the project folder. To stop it running in the background, run <code>node server.mjs uninstall</code>.</p>
+        </details>
+        <details>
+          <summary>How do I turn on bug upload?</summary>
+          <p>On claude.ai, open Settings, then Connectors, and connect Google Drive and Google Sheets. Your first upload creates a private sheet and folder called "Shadow Browser bugs".</p>
+        </details>
       </div>
     </section>
 
     <section id="safety">
       <div class="kicker">Safety</div>
       <h2>Nothing of yours passes through this website</h2>
-      <p class="sub">This page only shows your browser. The browser, your logins and Claude all stay on your machine, and what you see here travels straight from your computer to this tab.</p>
+      <p class="sub">This page only shows your browser. The browser and your logins stay on your machine, and what you see here travels straight from your computer to this tab. When you ask Claude to test a page, what it reads there goes to Anthropic, as with any Claude Code session.</p>
       <div class="safe">
         <div class="card">
           <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
@@ -532,7 +598,7 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
       <div class="faq">
         <details>
           <summary>Does it cost anything?</summary>
-          <p>No. Docker Desktop, Chromium and the tools inside the container are free to use, and the project adds no paid service. It only uses your computer's own memory and processor.</p>
+          <p>Shadow Browser itself is free and adds no paid service. The prompt box counts toward the limits of your own Claude plan, and stops if Claude reports paid extra usage. Docker Desktop is free for personal use and small companies, but larger companies need a paid Docker plan.</p>
         </details>
         <details>
           <summary>Why do I have to run a command once?</summary>
@@ -540,11 +606,15 @@ docker run -d --name shadow-browser --hostname shadow-browser --init \
         </details>
         <details>
           <summary>Which browsers can connect?</summary>
-          <p>Chrome, Edge and other Chromium browsers. Safari does not let websites talk to programs on your own computer, so on Safari use "Run locally" and the control page instead.</p>
+          <p>Chrome, Edge and other Chromium browsers. Safari does not let websites talk to programs on your own computer, so on Safari use the control page at localhost:6090 instead.</p>
         </details>
         <details>
           <summary>Is the hidden browser a real browser?</summary>
           <p>Yes. It is Chromium running normally, with a full profile, cookies and saved logins. The only difference is that its screen is a pretend one inside the container.</p>
+        </details>
+        <details>
+          <summary>Are bugs uploaded by themselves?</summary>
+          <p>No. Nothing is uploaded until you look over the list and click Upload. Check each screenshot first, because it can show names or account numbers.</p>
         </details>
         <details>
           <summary>What happens when a site asks me to sign in?</summary>
