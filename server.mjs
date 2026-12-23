@@ -13,6 +13,7 @@
 
 import http from 'node:http';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -1104,6 +1105,12 @@ const chatActions = {
   },
 };
 
+// What the menu bar panel shows of one sandbox.
+async function panelOf(box) {
+  const tab = box.slot && await within(box, activeTab).catch(() => null);
+  return { ...box.chat.panel(), ready: !!tab, title: tab ? tab.title || tab.url : '' };
+}
+
 async function handleChat(req, res, pathname) {
   const site = req.headers['sec-fetch-site'];
   if (site && site !== 'same-origin' && site !== 'none') {
@@ -1118,8 +1125,21 @@ async function handleChat(req, res, pathname) {
   }
   // For the menu bar panel.
   if (req.method === 'GET' && name === 'panel') {
-    const tab = await activeTab().catch(() => null);
-    json(res, 200, { ...chat.panel(), ready: !!tab, title: tab ? tab.title || tab.url : '' });
+    json(res, 200, await panelOf(here()));
+    return;
+  }
+  // The same for every sandbox that is open, for its switcher.
+  if (req.method === 'GET' && name === 'panels') {
+    const [{ slots }, shortcuts] = await Promise.all([lookAtSlots(), loadShortcuts()]);
+    const main = here().volume;
+    const running = slots.filter((s) => s.state === 'running');
+    for (const s of running) boxOf(s.volume).slot = s.slot; // not known yet just after the helper starts
+    const open = running.map((s) => s.volume);
+    const list = await Promise.all((open.length ? open : [main]).map(async (volume) => {
+      const mine = shortcuts.filter((s) => volumeOf(s) === volume); // several when they share a login
+      return { id: mine[0]?.id || '', name: mine.map((s) => s.name).join(', ') || 'Main browser', ...await panelOf(await withChat(boxOf(volume))) };
+    }));
+    json(res, 200, { boxes: list });
     return;
   }
   if (req.method === 'GET' && name === 'shot') {
@@ -1307,7 +1327,7 @@ async function boxFor(id, pathname) {
   if (shortcut) return boxOf(volumeOf(shortcut));
   // Never act on another sandbox because the one asked for was deleted.
   if (id && pathname !== '/api/status') throw userError('That sandbox no longer exists.');
-  if (/^\/api\/chat\/(panel|shot|pause|continue)$/.test(pathname)) {
+  if (/^\/api\/chat\/(panel|shot|pause|continue)$/.test(pathname)) { // a panel built before it had a switcher
     const busy = [...boxes.values()].find((b) => b.chat?.status() === 'running') || [...boxes.values()].find((b) => b.chat?.status() === 'paused' && b.slot);
     if (busy) return busy;
   }
@@ -1520,6 +1540,13 @@ async function menubar() {
   if (process.argv[3] === '--no-open') return;
   await sh('pkill', ['-f', binary]); // an older copy of this same panel
   await wait(500);
+  // When it starts at login, macOS only runs the build it was registered with,
+  // so register the new one.
+  if (existsSync(MENU_PLIST)) {
+    await startService(`gui/${process.getuid()}`, MENU_LABEL, MENU_PLIST);
+    console.log('Updated: look for the eye in the menu bar.');
+    return;
+  }
   const opened = await sh('open', [path.resolve(binary, '..', '..', '..')]);
   if (!opened.ok) throw new Error(opened.err);
   console.log('Open: look for the eye in the menu bar.');

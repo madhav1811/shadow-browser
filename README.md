@@ -185,7 +185,8 @@ This builds a small Mac app from `menubar/` and opens it (it needs Apple's free
 command line tools: `xcode-select --install`). An eye appears in the menu bar,
 with a green dot while Claude works on something you sent from the prompt box.
 Click it for a small live view, the steps so far, and Take over and Pause
-buttons. The app is kept in `~/.shadow-browser`; run the command again after an
+buttons. With several sandboxes open there is a button for each, saying what
+happens there; click one to switch to it. The app is kept in `~/.shadow-browser`; run the command again after an
 update.
 
 ### Saved logins
