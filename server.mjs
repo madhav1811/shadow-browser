@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBugs } from './bugs.mjs';
 import { createAccounts, createChat } from './chat.mjs';
+import { readJson, saveJson } from './files.mjs';
 import { createGoogle } from './google.mjs';
 import { createPrompts } from './prompts.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -619,13 +620,7 @@ async function history(step) {
 
 // ---------- Settings kept on this Mac only ----------
 
-async function readConfig() {
-  try {
-    return JSON.parse(await readFile(CONFIG, 'utf8'));
-  } catch {
-    return {};
-  }
-}
+const readConfig = () => readJson(CONFIG, {});
 
 // Every change goes through here, one at a time, so none overwrites another.
 let configQueue = Promise.resolve();
@@ -633,7 +628,7 @@ function updateConfig(change) {
   const result = configQueue.then(async () => {
     const config = await readConfig();
     change(config);
-    await writeFile(CONFIG, JSON.stringify(config, null, 2) + '\n');
+    await saveJson(CONFIG, config, 2);
   });
   configQueue = result.catch(() => {});
   return result;

@@ -2,8 +2,9 @@
 // data folder on this Mac; nothing is uploaded until the user says so.
 
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { readJson, saveJson } from './files.mjs';
 
 const MAX_BUGS = 300;
 const MAX_AT_ONCE = 30;
@@ -37,22 +38,13 @@ export async function createBugs({ dataDir, changed }) {
   // which: '' for the site under test, 'original' for the site it copies
   const shotOf = (id, which = '') => path.join(shotDir, `${id}${which && `-${which}`}.png`);
   const dropShots = (id) => Promise.all(['', 'original'].map((w) => rm(shotOf(id, w), { force: true })));
-  let bugs = [];
-  try {
-    const saved = JSON.parse(await readFile(file, 'utf8'));
-    if (Array.isArray(saved)) bugs = saved;
-  } catch {
-    // None yet.
-  }
+  const saved = await readJson(file, []);
+  let bugs = Array.isArray(saved) ? saved : [];
 
   let saving = Promise.resolve();
   function store(next) {
     bugs = next;
-    const text = JSON.stringify(bugs, null, 2);
-    const result = saving.then(async () => {
-      await writeFile(`${file}.tmp`, text, { mode: 0o600 });
-      await rename(`${file}.tmp`, file);
-    });
+    const result = saving.then(() => saveJson(file, next, 2));
     saving = result.catch(() => {});
     changed();
     return result;

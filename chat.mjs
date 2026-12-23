@@ -8,10 +8,11 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { splitBugs } from './bugs.mjs';
+import { readJson, saveJson } from './files.mjs';
 import { lastMessages, listSessions } from './sessions.mjs';
 
 const MCP_PACKAGE = '@playwright/mcp@0.0.88';
@@ -191,11 +192,10 @@ function decodeImage(dataUrl) {
 // The accounts added here, shared by every chat. Kept in one file.
 export async function createAccounts({ dataDir }) {
   const file = path.join(dataDir, 'accounts.json');
-  const read = async (name) => JSON.parse(await readFile(name, 'utf8'));
+  const kept = await readJson(file, null);
   // Before there were several chats, the only one kept them.
-  const saved = await read(file).catch(() => read(path.join(dataDir, 'chat.json'))).catch(() => ({}));
+  const saved = kept || await readJson(path.join(dataDir, 'chat.json'), null) || {};
   let saving = Promise.resolve();
-  const isNew = !(await read(file).catch(() => null));
   const chats = new Set(); // { id(): the account in use, changed() }
   const accounts = {
     dataDir,
@@ -203,17 +203,14 @@ export async function createAccounts({ dataDir }) {
     mac: saved.mac || {},
     chats,
     save() {
-      const text = JSON.stringify({ accounts: this.list, mac: this.mac });
-      saving = saving.then(async () => {
-        await writeFile(`${file}.tmp`, text, { mode: 0o600 });
-        await rename(`${file}.tmp`, file);
-      }).catch((err) => console.error(`Could not save the accounts: ${err.message}`));
+      const now = { accounts: this.list, mac: this.mac };
+      saving = saving.then(() => saveJson(file, now)).catch((err) => console.error(`Could not save the accounts: ${err.message}`));
       for (const c of chats) c.changed();
       return saving;
     },
   };
   // Written before any chat is saved, because chats no longer hold the accounts.
-  if (isNew) await accounts.save();
+  if (!kept) await accounts.save();
   return accounts;
 }
 
@@ -232,14 +229,8 @@ export async function createChat({ dataDir, accounts, like, cdpUrl, activeTab, o
   // forkOf: an earlier session to carry on, copied at the next message.
   // usage: the plan limits and how full this chat is, as Claude last reported them.
   let chat = { sessionId: '', forkOf: '', status: 'idle', items: [], connected: false, who: {}, task: null, accountId: '', usage: {}, ...like };
-  try {
-    const saved = JSON.parse(await readFile(file, 'utf8'));
-    delete saved.accounts;
-    delete saved.mac;
-    if (Array.isArray(saved.items)) chat = { ...chat, ...saved };
-  } catch {
-    // No chat yet.
-  }
+  const { accounts: _, mac: __, ...saved } = await readJson(file, {}) || {};
+  if (Array.isArray(saved.items)) chat = { ...chat, ...saved };
   // The helper was closed in the middle of a turn.
   if (chat.status === 'running' || chat.status === 'stopping') chat.status = 'paused';
   if (chat.task) chat.task.since = 0;
@@ -257,8 +248,7 @@ export async function createChat({ dataDir, accounts, like, cdpUrl, activeTab, o
   let saving = Promise.resolve();
   function save() {
     saving = saving.then(async () => {
-      await writeFile(`${file}.tmp`, JSON.stringify(chat), { mode: 0o600 });
-      await rename(`${file}.tmp`, file);
+      await saveJson(file, chat);
     }).catch((err) => console.error(`Could not save the chat: ${err.message}`));
     return saving;
   }
@@ -457,7 +447,7 @@ export async function createChat({ dataDir, accounts, like, cdpUrl, activeTab, o
       if (same) throw userError(`That is ${who.email} again, which is already in the list. To add another one, switch account on the Claude page first.`);
       keep = true;
       accounts.list = [...accounts.list, { id, email: who.email, org: who.org, plan: who.plan }];
-      accounts.save();
+      await accounts.save();
       await switchTo(id, info);
     } finally {
       if (!keep) await forget(id);
@@ -502,7 +492,7 @@ export async function createChat({ dataDir, accounts, like, cdpUrl, activeTab, o
     }
     await forget(id);
     accounts.list = accounts.list.filter((a) => a.id !== id);
-    accounts.save();
+    await accounts.save();
     setAccount({});
   }
 

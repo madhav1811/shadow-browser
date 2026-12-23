@@ -11,9 +11,10 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJson, saveJson } from './files.mjs';
 
 const GUARD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'upload-guard.mjs');
 const CREATE = 'mcp__claude_ai_Google_Drive__create_file';
@@ -210,14 +211,11 @@ function fileId(result, what) {
 
 export function createGoogle({ dataDir }) {
   const file = path.join(dataDir, 'google.json');
-  const load = async () => {
-    try { return JSON.parse(await readFile(file, 'utf8')); } catch { return {}; }
-  };
+  const load = () => readJson(file, {});
   async function remember(email, fields) {
     const all = await load();
     all[email] = { ...all[email], ...fields };
-    await writeFile(`${file}.tmp`, JSON.stringify(all, null, 2), { mode: 0o600 });
-    await rename(`${file}.tmp`, file);
+    await saveJson(file, all, 2);
     return all[email];
   }
   const sheetLink = (id, gid) => `https://docs.google.com/spreadsheets/d/${id}/edit${gid ? `#gid=${gid}` : ''}`;
