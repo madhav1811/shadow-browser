@@ -658,9 +658,11 @@
       </section>
 
       <section class="card panel">
-        <h3>Connect the website</h3>
-        <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
-        <p class="hint">Type this code on the Shadow Browser website to watch and steer from there. Each code works once.</p>
+        <button class="text-btn" id="pairToggle" type="button" aria-expanded="false" aria-controls="pairBox">Connect the website</button>
+        <div id="pairBox" hidden>
+          <div class="pair-code" id="pairCode" aria-label="Pairing code">------</div>
+          <p class="hint">Type this code on the Shadow Browser website, on this Mac, to watch and steer from there. Each code works once.</p>
+        </div>
         <p class="hint" id="pairedSites"></p>
         <button class="text-btn" id="unpairAll" type="button" hidden>Disconnect all websites</button>
       </section>
@@ -725,7 +727,7 @@
     start: $('start'), stop: $('stop'), restart: $('restart'), wipe: $('wipe'),
     wipeDialog: $('wipeDialog'), wipeCancel: $('wipeCancel'), wipeConfirm: $('wipeConfirm'),
     toast: $('toast'),
-    pairCode: $('pairCode'), pairedSites: $('pairedSites'), unpairAll: $('unpairAll'),
+    pairToggle: $('pairToggle'), pairBox: $('pairBox'), pairCode: $('pairCode'), pairedSites: $('pairedSites'), unpairAll: $('unpairAll'),
   };
 
   let takeOver = false;
@@ -859,7 +861,8 @@
       : "Off: you only watch, so a stray click can't disturb Claude.";
 
     const sites = (last && last.pairedSites) || [];
-    els.pairCode.textContent = (last && last.pairCode) || '------';
+    // Not in the page at all until asked for.
+    els.pairCode.textContent = (!els.pairBox.hidden && last && last.pairCode) || '------';
     els.pairedSites.textContent = sites.length ? `Connected: ${sites.join(', ')}` : '';
     els.unpairAll.hidden = !sites.length;
   }
@@ -884,6 +887,13 @@
     await run('navigate', { url });
   });
   els.url.addEventListener('focus', () => els.url.select());
+
+  els.pairToggle.addEventListener('click', () => {
+    els.pairBox.hidden = !els.pairBox.hidden;
+    els.pairToggle.setAttribute('aria-expanded', String(!els.pairBox.hidden));
+    els.pairToggle.textContent = els.pairBox.hidden ? 'Connect the website' : 'Hide the code';
+    render();
+  });
 
   els.unpairAll.addEventListener('click', async () => {
     await run('unpair-all');

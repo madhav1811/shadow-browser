@@ -43,7 +43,7 @@ helper on your Mac.
 
 2. Open the website and click **Connect my Docker**.
 3. Type the 6-digit pairing code from the control page
-   (`http://localhost:6090`, under "Connect the website"). Each code works once.
+   (`http://localhost:6090`, click "Connect the website"). Each code works once.
 
 After that, one click starts the hidden browser and shows it live on the
 website. If Docker Desktop is closed, the helper opens it. If the image is

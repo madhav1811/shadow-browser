@@ -14,7 +14,7 @@
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -972,6 +972,31 @@ function sh(cmd, args) {
 
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// Start a login service, replacing an older copy. macOS removes the old one in
+// its own time and refuses the new one until then, so wait for that.
+async function startService(domain, label, plist) {
+  await sh('launchctl', ['bootout', `${domain}/${label}`]);
+  for (let i = 0; i < 40 && (await sh('launchctl', ['print', `${domain}/${label}`])).ok; i++) await wait(250);
+  let r;
+  for (let i = 0; i < 5; i++) {
+    r = await sh('launchctl', ['bootstrap', domain, plist]);
+    if (r.ok) return;
+    await wait(1000);
+  }
+  throw new Error(r.err);
+}
+
+// Homebrew keeps each Node version in its own folder and deletes old ones, so
+// use the lasting link to this Node when there is one.
+async function lastingNode() {
+  const real = await realpath(process.execPath);
+  const found = (await sh('/bin/sh', ['-lc', 'command -v node'])).out;
+  for (const link of ['/opt/homebrew/bin/node', '/usr/local/bin/node', found]) {
+    if (link && (await realpath(link).catch(() => '')) === real) return link;
+  }
+  return process.execPath;
+}
+
 async function install() {
   if (process.platform !== 'darwin') throw new Error('Background install is only for macOS. Run "node server.mjs" instead.');
   const dockerPath = (await sh('/bin/sh', ['-lc', 'command -v docker'])).out;
@@ -985,7 +1010,7 @@ async function install() {
 <dict>
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
-  <array><string>${xml(process.execPath)}</string><string>${xml(fileURLToPath(import.meta.url))}</string></array>
+  <array><string>${xml(await lastingNode())}</string><string>${xml(fileURLToPath(import.meta.url))}</string></array>
   <key>WorkingDirectory</key><string>${xml(DIR)}</string>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>${xml([...new Set(pathDirs)].join(':'))}</string></dict>
@@ -1000,9 +1025,9 @@ async function install() {
   await mkdir(path.dirname(LOG), { recursive: true });
   await writeFile(PLIST, plist);
   const domain = `gui/${process.getuid()}`;
-  await sh('launchctl', ['bootout', `${domain}/${LABEL}`]); // replace an older copy, if any
-  const r = await sh('launchctl', ['bootstrap', domain, PLIST]);
-  if (!r.ok) throw new Error(`Could not start the background helper: ${r.err}`);
+  await startService(domain, LABEL, PLIST).catch((err) => {
+    throw new Error(`Could not start the background helper: ${err.message}`);
+  });
   console.log('Installed. The helper now runs in the background and starts when you log in.');
   try {
     await installPanel(domain);
@@ -1028,11 +1053,8 @@ async function installPanel(domain) {
 </dict>
 </plist>
 `);
-  await sh('launchctl', ['bootout', `${domain}/${MENU_LABEL}`]);
-  await sh('pkill', ['-f', binary]);
-  await wait(500);
-  const r = await sh('launchctl', ['bootstrap', domain, MENU_PLIST]);
-  if (!r.ok) throw new Error(r.err);
+  await sh('pkill', ['-f', binary]); // a copy opened by hand
+  await startService(domain, MENU_LABEL, MENU_PLIST);
 }
 
 async function uninstall() {
